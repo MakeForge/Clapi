@@ -15,6 +15,10 @@ concurrency:
   group: quality-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+  actions: read     # needed to check whether release.yml is already running for this commit
+
 jobs:
   unit-tests:
     name: Unit, UI & Integration Tests
@@ -22,25 +26,65 @@ jobs:
     timeout-minutes: 90
 
     steps:
+      - name: Check if release workflow is already covering this commit
+        id: check_release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            echo "Manual workflow_dispatch; running Quality Check."
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          RESP=$(curl -fsSL \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            "https://api.github.com/repos/${{ github.repository }}/actions/workflows/release.yml/runs?head_sha=${{ github.sha }}&per_page=20" || echo '{}')
+          RELEASE_URL=$(echo "${RESP}" | jq -r '
+            (.workflow_runs // [])
+            | map(select(
+                (.status == "queued" or .status == "in_progress" or .status == "requested" or .status == "waiting" or .status == "pending")
+                or (.status == "completed" and .conclusion == "success")
+              ))
+            | first
+            | .html_url // empty
+          ')
+          if [[ -n "${RELEASE_URL}" ]]; then
+            echo "Release workflow is already active or succeeded for ${{ github.sha }}: ${RELEASE_URL}"
+            echo "Skipping redundant Quality Check run."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No active or passing release.yml run for ${{ github.sha }}; running Quality Check."
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Checkout
+        if: steps.check_release.outputs.skip != 'true'
         uses: actions/checkout@v4
 
       - name: Set up JDK 25
+        if: steps.check_release.outputs.skip != 'true'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "25"
 
       - name: Set up Gradle
+        if: steps.check_release.outputs.skip != 'true'
         uses: gradle/actions/setup-gradle@v4
 
       - name: Grant execute permission for gradlew
+        if: steps.check_release.outputs.skip != 'true'
         run: chmod +x gradlew
 
       - name: Start Docker Compose test services
+        if: steps.check_release.outputs.skip != 'true'
         run: ./gradlew :qa-tests:dockerComposeUp --no-daemon --stacktrace
 
       - name: Run full 10-module test suite
+        if: steps.check_release.outputs.skip != 'true'
         run: |
           xvfb-run -a --server-args="-screen 0 1920x1080x24" \
             ./gradlew \
@@ -61,12 +105,13 @@ jobs:
             --continue
 
       - name: Verify Roborazzi visual baselines
+        if: steps.check_release.outputs.skip != 'true'
         run: |
           xvfb-run -a --server-args="-screen 0 1920x1080x24" \
             ./gradlew :ui-desktop:verifyRoborazziDesktop --no-daemon --stacktrace
 
       - name: Diagnose Docker Compose failure
-        if: failure()
+        if: failure() && steps.check_release.outputs.skip != 'true'
         shell: bash
         run: |
           docker ps -a || true
@@ -77,11 +122,11 @@ jobs:
           done
 
       - name: Stop Docker Compose test services
-        if: always()
+        if: always() && steps.check_release.outputs.skip != 'true'
         run: ./gradlew :qa-tests:dockerComposeDown --no-daemon --stacktrace
 
       - name: Upload test reports on failure
-        if: failure()
+        if: failure() && steps.check_release.outputs.skip != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: test-reports

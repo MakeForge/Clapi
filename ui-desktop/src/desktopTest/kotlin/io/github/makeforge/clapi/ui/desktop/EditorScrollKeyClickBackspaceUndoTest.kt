@@ -46,6 +46,9 @@ import kotlin.test.assertTrue
  */
 class HorizontalScrollResponsivenessTest {
 
+    @get:Rule(order = Int.MIN_VALUE)
+    val mainDispatcherRule = MainDispatcherRule()
+
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -95,6 +98,9 @@ class HorizontalScrollResponsivenessTest {
  * Print-Screen, etc.) must also be silently ignored.
  */
 class SpecialKeyInsertionBugTest {
+
+    @get:Rule(order = Int.MIN_VALUE)
+    val mainDispatcherRule = MainDispatcherRule()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -196,6 +202,9 @@ class SpecialKeyInsertionBugTest {
  * Also: clicking in the EMPTY SPACE to the right of all text must put cursor at end.
  */
 class ClickLastCharCursorTest {
+
+    @get:Rule(order = Int.MIN_VALUE)
+    val mainDispatcherRule = MainDispatcherRule()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -318,6 +327,9 @@ class ClickLastCharCursorTest {
  * Fix: coerce cursor to document.length before computing the delete range.
  */
 class BackspaceEdgeCaseTest {
+
+    @get:Rule(order = Int.MIN_VALUE)
+    val mainDispatcherRule = MainDispatcherRule()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -459,6 +471,9 @@ class BackspaceEdgeCaseTest {
 
 class FnGlobeKeyRegressionTest {
 
+    @get:Rule(order = Int.MIN_VALUE)
+    val mainDispatcherRule = MainDispatcherRule()
+
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -500,6 +515,9 @@ class FnGlobeKeyRegressionTest {
 // ─────────────────────────────────────────────────────────────────────────────
 
 class HorizontalScrollJerkRegressionTest {
+
+    @get:Rule(order = Int.MIN_VALUE)
+    val mainDispatcherRule = MainDispatcherRule()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -557,6 +575,9 @@ class HorizontalScrollJerkRegressionTest {
  *  - Undo after select-all+delete restores full content
  */
 class UndoRedoTest {
+
+    @get:Rule(order = Int.MIN_VALUE)
+    val mainDispatcherRule = MainDispatcherRule()
 
     @get:Rule
     val composeRule = createComposeRule()

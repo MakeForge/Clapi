@@ -65,6 +65,9 @@ import kotlin.test.assertTrue
 
 class EditorContainerRenderingTest {
 
+    @get:Rule(order = Int.MIN_VALUE)
+    val mainDispatcherRule = MainDispatcherRule()
+
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -143,6 +146,9 @@ class EditorContainerRenderingTest {
 // ══════════════════════════════════════════════════════════════════════
 
 class BasicEditorInteractionTest {
+
+    @get:Rule(order = Int.MIN_VALUE)
+    val mainDispatcherRule = MainDispatcherRule()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -398,6 +404,9 @@ class BasicEditorInteractionTest {
 
 class MultiLanguageUiTest {
 
+    @get:Rule(order = Int.MIN_VALUE)
+    val mainDispatcherRule = MainDispatcherRule()
+
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -472,6 +481,9 @@ class MultiLanguageUiTest {
 // ══════════════════════════════════════════════════════════════════════
 
 class ErrorHandlingUiTest {
+
+    @get:Rule(order = Int.MIN_VALUE)
+    val mainDispatcherRule = MainDispatcherRule()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -555,6 +567,9 @@ class ErrorHandlingUiTest {
 // ══════════════════════════════════════════════════════════════════════
 
 class BodyTypeSwitchingUiTest {
+
+    @get:Rule(order = Int.MIN_VALUE)
+    val mainDispatcherRule = MainDispatcherRule()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -649,6 +664,9 @@ class BodyTypeSwitchingUiTest {
 
 class FoldToolbarTest {
 
+    @get:Rule(order = Int.MIN_VALUE)
+    val mainDispatcherRule = MainDispatcherRule()
+
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -735,6 +753,9 @@ class FoldToolbarTest {
 // ══════════════════════════════════════════════════════════════════════
 
 class FoldIndicatorTest {
+
+    @get:Rule(order = Int.MIN_VALUE)
+    val mainDispatcherRule = MainDispatcherRule()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -876,6 +897,9 @@ class FoldIndicatorTest {
 // ══════════════════════════════════════════════════════════════════════
 
 class SearchBarUiTest {
+
+    @get:Rule(order = Int.MIN_VALUE)
+    val mainDispatcherRule = MainDispatcherRule()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -1034,6 +1058,9 @@ class SearchBarUiTest {
 
 class ResponseViewerEditorTest {
 
+    @get:Rule(order = Int.MIN_VALUE)
+    val mainDispatcherRule = MainDispatcherRule()
+
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -1087,6 +1114,9 @@ class ResponseViewerEditorTest {
 // ══════════════════════════════════════════════════════════════════════
 
 class LargeFileEditorQaTest {
+
+    @get:Rule(order = Int.MIN_VALUE)
+    val mainDispatcherRule = MainDispatcherRule()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -1529,6 +1559,9 @@ class LargeFileEditorQaTest {
 
 class GutterAndScrollbarTest {
 
+    @get:Rule(order = Int.MIN_VALUE)
+    val mainDispatcherRule = MainDispatcherRule()
+
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -1613,6 +1646,9 @@ class GutterAndScrollbarTest {
 // ══════════════════════════════════════════════════════════════════════
 
 class ScriptEditorTest {
+
+    @get:Rule(order = Int.MIN_VALUE)
+    val mainDispatcherRule = MainDispatcherRule()
 
     @get:Rule
     val composeRule = createComposeRule()
