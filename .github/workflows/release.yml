@@ -152,16 +152,10 @@ jobs:
         include:
           - os: ubuntu-latest
             platform: linux
-            package-task: packageDeb
-            artifact-ext: deb
-            artifact-subdir: deb
-            include-jar: "true"   # packageClapiJar already outputs to build/distribute; Linux runner uploads the universal JAR
+            include-jar: "true"   # Linux runner uploads the Linux x86_64 standalone JAR
 
           - os: windows-latest
             platform: windows
-            package-task: packageNsis
-            artifact-ext: exe
-            artifact-subdir: nsis
             include-jar: "false"
 
     steps:
@@ -198,27 +192,32 @@ jobs:
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "Detected app version: ${VERSION}"
 
-      # ── 6a. Build – Linux ────────────────────────────────────────────────────
-      - name: Build native package (Linux)
+      # ── 6a. Build – Linux (.deb + .rpm + fat JAR) ────────────────────────────
+      - name: Install rpmbuild for Linux RPM packaging
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y rpm
+
+      - name: Build native packages (Linux)
         if: runner.os != 'Windows'
         run: |
           ./gradlew \
             clean \
-            :ui-desktop:${{ matrix.package-task }} \
+            :ui-desktop:packageDeb \
+            :ui-desktop:packageRpm \
             :ui-desktop:createDistributable \
             :ui-desktop:packageClapiJar \
             :ui-desktop:verifyPackagedRuntime \
             :ui-desktop:verifyDistributableRuntime \
             --no-daemon --stacktrace
 
-      # ── 6b. Build – Windows ───────────────────────────────────────────────────
+      # ── 6b. Build – Windows (NSIS .exe) ──────────────────────────────────────
       - name: Build native package (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           .\gradlew.bat `
             clean `
-            :ui-desktop:${{ matrix.package-task }} `
+            :ui-desktop:packageNsis `
             :ui-desktop:createDistributable `
             :ui-desktop:packageClapiJar `
             :ui-desktop:verifyPackagedRuntime `
@@ -226,50 +225,65 @@ jobs:
             --no-daemon --stacktrace
 
       # ── 7. Collect, rename, and stage artifacts ───────────────────────────────
-      #    packageClapiJar already writes Clapi-{VERSION}.jar to build/distribute/.
-      #    This step adds the renamed native package alongside it.
       #    Final layout of ui-desktop/build/distribute/:
-      #      Clapi-{VERSION}-{PLATFORM}.{EXT}
-      #      Clapi-{VERSION}.jar            (Linux runner only; Windows omits jar)
+      #      Linux runner:
+      #        Clapi-{VERSION}-linux-amd64.deb
+      #        Clapi-{VERSION}-linux-x86_64.rpm
+      #        Clapi-{VERSION}-linux-x86_64.jar
+      #      Windows runner:
+      #        Clapi-{VERSION}-windows-x64.exe
       - name: Collect and rename artifacts
         shell: bash
         run: |
           set -euo pipefail
           VERSION="${{ steps.version.outputs.version }}"
           PLATFORM="${{ matrix.platform }}"
-          EXT="${{ matrix.artifact-ext }}"
-          SUBDIR="${{ matrix.artifact-subdir }}"
           DIST="ui-desktop/build/distribute"
           mkdir -p "${DIST}"
 
-          # ── Native package ────────────────────────────────────────────────────
-          SRC=$(find "ui-desktop/build/compose/binaries/main/${SUBDIR}" \
-                  -maxdepth 1 -name "*.${EXT}" 2>/dev/null | head -1 || true)
+          stage_package() {
+            local subdir="$1"
+            local ext="$2"
+            local target="$3"
+            local src
+            src=$(find "ui-desktop/build/compose/binaries/main/${subdir}" \
+                    -maxdepth 1 -name "*.${ext}" 2>/dev/null | head -1 || true)
+            if [[ -z "${src}" ]]; then
+              echo "ERROR: No *.${ext} found under ui-desktop/build/compose/binaries/main/${subdir}"
+              ls -R ui-desktop/build/compose/binaries/ 2>/dev/null || true
+              exit 1
+            fi
+            cp "${src}" "${target}"
+            echo "Staged: ${target}"
+          }
 
-          if [[ -z "${SRC}" ]]; then
-            echo "ERROR: No *.${EXT} found under ui-desktop/build/compose/binaries/main/${SUBDIR}"
-            ls -R ui-desktop/build/compose/binaries/ 2>/dev/null || true
+          # ── Native packages ───────────────────────────────────────────────────
+          if [[ "${PLATFORM}" == "linux" ]]; then
+            stage_package "deb" "deb" "${DIST}/Clapi-${VERSION}-linux-amd64.deb"
+            stage_package "rpm" "rpm" "${DIST}/Clapi-${VERSION}-linux-x86_64.rpm"
+          elif [[ "${PLATFORM}" == "windows" ]]; then
+            stage_package "nsis" "exe" "${DIST}/Clapi-${VERSION}-windows-x64.exe"
+          else
+            echo "ERROR: Unsupported matrix platform '${PLATFORM}'"
             exit 1
           fi
 
-          TARGET="${DIST}/Clapi-${VERSION}-${PLATFORM}.${EXT}"
-          cp "${SRC}" "${TARGET}"
-          echo "Staged: ${TARGET}"
-
           # ── JAR ──────────────────────────────────────────────────────────────
-          # packageClapiJar already wrote it to build/distribute/Clapi-{VERSION}.jar.
-          # Only the designated runner keeps it so no duplicate JAR artifacts are uploaded.
+          # packageClapiJar writes build/distribute/Clapi-{VERSION}.jar.
+          # Linux runner renames it to include platform/arch; Windows drops it.
+          RAW_JAR="${DIST}/Clapi-${VERSION}.jar"
           if [[ "${{ matrix.include-jar }}" != "true" ]]; then
-            rm -f "${DIST}/Clapi-${VERSION}.jar"
+            rm -f "${RAW_JAR}"
             echo "Removed JAR from ${PLATFORM} runner (uploaded by Linux runner only)"
           else
-            JAR="${DIST}/Clapi-${VERSION}.jar"
-            if [[ ! -f "${JAR}" ]]; then
-              echo "ERROR: JAR not found at ${JAR}"
+            if [[ ! -f "${RAW_JAR}" ]]; then
+              echo "ERROR: JAR not found at ${RAW_JAR}"
               ls -lh "${DIST}/" || true
               exit 1
             fi
-            echo "JAR present: ${JAR}"
+            TARGET_JAR="${DIST}/Clapi-${VERSION}-linux-x86_64.jar"
+            mv "${RAW_JAR}" "${TARGET_JAR}"
+            echo "Staged JAR: ${TARGET_JAR}"
           fi
 
           ls -lh "${DIST}"
@@ -430,7 +444,7 @@ jobs:
 
           DIST="ui-desktop/build/distribute"
           mkdir -p "${DIST}"
-          TARGET="${DIST}/Clapi-${VERSION}-macos.dmg"
+          TARGET="${DIST}/Clapi-${VERSION}-macos-arm64.dmg"
 
           # Prefer a short-lived public download URL (15 min) so redirects to object storage
           # do not forward or fail on x-auth-token; fall back to direct authenticated download.
@@ -581,4 +595,5 @@ jobs:
             artifacts/*.dmg
             artifacts/*.exe
             artifacts/*.deb
+            artifacts/*.rpm
             artifacts/*.jar

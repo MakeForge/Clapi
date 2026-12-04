@@ -103,9 +103,9 @@ workflows:
             exit 1
           fi
 
-          TARGET="${DIST}/Clapi-${APP_VERSION}-macos.dmg"
+          TARGET="${DIST}/Clapi-${APP_VERSION}-macos-arm64.dmg"
           cp "$SRC" "$TARGET"
           echo "Staged: $TARGET"
           ls -lh "$DIST"
     artifacts:
-      - ui-desktop/build/distribute/Clapi-*-macos.dmg
+      - ui-desktop/build/distribute/Clapi-*-macos-arm64.dmg

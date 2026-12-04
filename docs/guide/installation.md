@@ -15,50 +15,59 @@ description: How to download, install, and run Clapi on macOS, Linux, and Window
 
 | Operating System | Architecture | Minimum |
 |---|---|---|
-| **macOS** | Apple Silicon (M1/M2/M3/M4) / Intel (x86_64) | macOS 12 (Monterey)
-| **Linux** | x86_64, aarch64 | Ubuntu 20.04+, Fedora 38+, Arch
-| **Windows** | x64 | Windows 10
+| **macOS** | Apple Silicon (`arm64` — M1/M2/M3/M4) | macOS 12 (Monterey) |
+| **Linux** | `x86_64` / `amd64` | Ubuntu 20.04+, Fedora 38+, openSUSE, Debian |
+| **Windows** | `x64` | Windows 10 |
 
-Clapi comes as fully-bundled application, **no external JDK or JRE installation is required** when using native installers (`.dmg`, `.deb`, `.rpm`, or `.msi`).
+Clapi ships as a self-contained desktop application with its own bundled runtime — **no external JDK or JRE installation is required** when using the native installers (`.exe`, `.dmg`, `.deb`, or `.rpm`).
+
+## Release Artifacts
+
+| Platform | Architecture | Format | Filename |
+|---|---|---|---|
+| **Windows** | `x64` | NSIS Installer (`.exe`) | `Clapi-<version>-windows-x64.exe` |
+| **macOS** | Apple Silicon (`arm64`) | Disk Image (`.dmg`) | `Clapi-<version>-macos-arm64.dmg` |
+| **Linux (Debian / Ubuntu)** | `amd64` | Debian Package (`.deb`) | `Clapi-<version>-linux-amd64.deb` |
+| **Linux (Fedora / RHEL / openSUSE)** | `x86_64` | RPM Package (`.rpm`) | `Clapi-<version>-linux-x86_64.rpm` |
+| **Linux (Standalone JAR)** | `x86_64` | Runnable Fat JAR (`.jar`) | `Clapi-<version>-linux-x86_64.jar` |
+
+All release artifacts are published on [GitHub Releases](https://github.com/MakeForge/Clapi/releases/latest).
 
 ## Installation by Platform
 
-### Windows
-1. Download `Clapi-Setup-<version>.msi` or `.exe` from [GitHub Releases](https://github.com/makeforge/clapi/releases).
-2. Run the installer and follow the setup wizard.
-3. Clapi will install to `AppData\Local\Programs\Clapi` and create a Start Menu shortcut.
+### Windows (`x64`)
+1. Download `Clapi-<version>-windows-x64.exe` from [GitHub Releases](https://github.com/MakeForge/Clapi/releases/latest).
+2. Run the NSIS setup wizard and choose your installation directory and shortcuts.
+3. Launch **Clapi** from the Start Menu or Desktop shortcut.
 
-### Linux
-Download the native package matching your distribution from [GitHub Releases](https://github.com/makeforge/clapi/releases):
+### Linux (`amd64` / `x86_64`)
+Download the native package matching your distribution from [GitHub Releases](https://github.com/MakeForge/Clapi/releases/latest):
 
 #### Debian / Ubuntu / Linux Mint (`.deb`)
 ```bash
-sudo dpkg -i Clapi-<version>-amd64.deb
-sudo apt-get install -f
+sudo apt install ./Clapi-<version>-linux-amd64.deb
 ```
+*(Alternatively: `sudo dpkg -i Clapi-<version>-linux-amd64.deb && sudo apt-get install -f`)*
 
 #### Fedora / RHEL / openSUSE (`.rpm`)
 ```bash
-sudo rpm -i Clapi-<version>-x86_64.rpm
+sudo dnf install ./Clapi-<version>-linux-x86_64.rpm
 ```
+*(Alternatively: `sudo rpm -i Clapi-<version>-linux-x86_64.rpm`)*
 
-#### Standalone Tarball
-```bash
-tar -xzf Clapi-<version>-linux-x64.tar.gz
-cd Clapi
-./bin/Clapi
-```
-
-### macOS
-1. Download the latest `.dmg` from the [GitHub Releases](https://github.com/makeforge/clapi/releases).
+### macOS (Apple Silicon `arm64`)
+1. Download `Clapi-<version>-macos-arm64.dmg` from [GitHub Releases](https://github.com/MakeForge/Clapi/releases/latest).
 2. Open the `.dmg` file and drag **Clapi** into your `/Applications` directory.
 3. Launch Clapi from Spotlight (`⌘ + Space`) or Finder.
 
-## Standalone Fat JAR (Universal)
+::: tip macOS First Launch Note
+If macOS reports that the app cannot be opened because Apple cannot check it for malicious software, right-click **Clapi** in `/Applications` → **Open** → **Open**, or allow it under **System Settings → Privacy & Security → Open Anyway**.
+:::
 
-If you prefer running via a system JVM (JDK 17 or JDK 21+):
+## Standalone Fat JAR (Linux `x86_64`)
+
+If you prefer running Clapi with a system JVM on Linux `x86_64` (requires **JDK 25+**):
 
 ```bash
-# Download Clapi-<version>.jar and run directly
-java -jar Clapi-<version>.jar
+java -jar Clapi-<version>-linux-x86_64.jar
 ```

@@ -46,38 +46,33 @@
 
 Clapi ships as a self-contained desktop application (based on Compose Multiplatform backed by rust-based [Nucleus Tao Backend](https://github.com/NucleusFramework/Nucleus)) with native installers. Download the latest release from [GitHub Releases](https://github.com/MakeForge/Clapi/releases/latest) or view the full [Installation Guide](https://makeforge.github.io/Clapi/guide/installation).
 
-### Windows
+### Windows (`x64`)
 
-1. Download `Clapi-Setup-<version>.msi` (or `.exe`) from [GitHub Releases](https://github.com/MakeForge/Clapi/releases/latest).
+1. Download `Clapi-<version>-windows-x64.exe` from [GitHub Releases](https://github.com/MakeForge/Clapi/releases/latest).
 2. Run the installer and follow the setup wizard.
 
-### Linux
+### Linux (`amd64` / `x86_64`)
 
 Download the native package matching your distribution from [GitHub Releases](https://github.com/MakeForge/Clapi/releases/latest):
 
 - **Debian / Ubuntu / Linux Mint (`.deb`)**:
   ```bash
-  sudo dpkg -i Clapi-<version>-amd64.deb
-  sudo apt-get install -f
+  sudo apt install ./Clapi-<version>-linux-amd64.deb
   ```
 - **Fedora / RHEL / openSUSE (`.rpm`)**:
   ```bash
-  sudo rpm -i Clapi-<version>-x86_64.rpm
-  ```
-- **Standalone Tarball (`.tar.gz`)**:
-  ```bash
-  tar -xzf Clapi-<version>-linux-x64.tar.gz && cd Clapi && ./bin/Clapi
+  sudo dnf install ./Clapi-<version>-linux-x86_64.rpm
   ```
 
-### macOS
+### macOS (Apple Silicon `arm64`)
 
-1. Download the latest `.dmg` from [GitHub Releases](https://github.com/MakeForge/Clapi/releases/latest).
+1. Download `Clapi-<version>-macos-arm64.dmg` from [GitHub Releases](https://github.com/MakeForge/Clapi/releases/latest).
 2. Open the `.dmg` file and drag **Clapi** into `/Applications`.
 3. Launch Clapi from Spotlight (`⌘ + Space`) or Finder.
 
 > **macOS First Launch Note:** If you see a warning that the app "cannot be opened because Apple cannot check it for malicious software", right-click the app → **Open** → **Open**, or go to **System Settings → Privacy & Security → Open Anyway**.
 
-For system requirements, universal Fat JAR instructions, and full setup details, see the [Installation Guide](https://makeforge.github.io/Clapi/guide/installation).
+For system requirements, standalone Fat JAR instructions (`Clapi-<version>-linux-x86_64.jar`, JDK 25+), and full setup details, see the [Installation Guide](https://makeforge.github.io/Clapi/guide/installation).
 
 ---
 
