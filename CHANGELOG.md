@@ -5,6 +5,22 @@ All notable changes to Clapi are documented here.
 
 ---
 
+## [1.0.1] - 2026-12-04
+
+### New Features
+
+- **Linux RPM Package & Standardized Release Naming**: Added Linux `.rpm` release builds (`Clapi-<version>-linux-x86_64.rpm`) and standardized all release artifact filenames with explicit OS and architecture qualifiers (`windows-x64.exe`, `macos-arm64.dmg`, `linux-amd64.deb`, `linux-x86_64.rpm`, `linux-x86_64.jar`).
+- **Smart Documentation Downloads**: Added an OS-aware Download split-button and dynamic latest-version install commands (with a direct download button on Windows) on the documentation site.
+
+### Fixes
+
+- **Documentation & In-App Help Links**: Fixed broken documentation links, VitePress sidebar/nav routes, and 18 stale in-app documentation URLs in `DocsLinks`.
+- **Packaged Smoke Test & UI Test Stability**: Fixed packaged smoke-test timeout handling and macOS headless launcher clean exit, and stabilized desktop editor Compose UI tests with `MainDispatcherRule`.
+- **Release CI & macOS Builds**: Migrated macOS `.dmg` builds to Codemagic (`mac_mini_m2`) and deduplicated redundant `Quality Check` / `Quality Gate` runs on identical commits.
+- **Dependencies & Security Tooling**: Upgraded Nucleus to stable `3.0.2` (`window-runtime` / `window-material3`) and updated Compose Multiplatform (`1.12.2`), FileKit (`0.17.1`), Keeper Secrets Manager (`17.4.0`), Logback (`1.6.8`), SLF4J (`2.0.20`), CycloneDX (`3.6.1`), and `github/codeql-action` (`v4`).
+
+---
+
 ## [1.0.0] - 2026-11-23
 
 ### New Features
