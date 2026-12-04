@@ -179,7 +179,8 @@ fun main(args: Array<String>) {
         println("CLAPI_SMOKE_OK checks=STORAGE_ROUNDTRIP,SCRIPT_ENGINE_V8,APP_DISPOSE")
         System.out.flush()
         LogDirectoryConfigurator.shutdown()
-        return
+        // Explicitly exit so macOS jpackage/CFRunLoop native launchers terminate cleanly.
+        kotlin.system.exitProcess(0)
     }
 
     if ("--mcp-http-headless" in args) {
@@ -227,7 +228,8 @@ fun main(args: Array<String>) {
             runBlocking { state.disposeAndAwait() }
             LogDirectoryConfigurator.shutdown()
         }
-        return
+        // Explicitly exit so macOS jpackage/CFRunLoop native launchers terminate cleanly.
+        kotlin.system.exitProcess(0)
     }
 
     FileKit.init(appId = "io.github.makeforge.clapi")

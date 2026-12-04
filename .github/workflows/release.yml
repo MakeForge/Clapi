@@ -116,19 +116,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-15
-            platform: macos
-            package-task: packageDmg
-            artifact-ext: dmg
-            artifact-subdir: dmg
-            include-jar: "true"   # packageClapiJar already outputs to build/distribute; flag just controls verification
-
           - os: ubuntu-latest
             platform: linux
             package-task: packageDeb
             artifact-ext: deb
             artifact-subdir: deb
-            include-jar: "false"
+            include-jar: "true"   # packageClapiJar already outputs to build/distribute; Linux runner uploads the universal JAR
 
           - os: windows-latest
             platform: windows
@@ -171,8 +164,8 @@ jobs:
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "Detected app version: ${VERSION}"
 
-      # ── 6a. Build – macOS / Linux ─────────────────────────────────────────────
-      - name: Build native package (macOS / Linux)
+      # ── 6a. Build – Linux ────────────────────────────────────────────────────
+      - name: Build native package (Linux)
         if: runner.os != 'Windows'
         run: |
           ./gradlew \
@@ -203,7 +196,7 @@ jobs:
       #    This step adds the renamed native package alongside it.
       #    Final layout of ui-desktop/build/distribute/:
       #      Clapi-{VERSION}-{PLATFORM}.{EXT}
-      #      Clapi-{VERSION}.jar            (macOS runner only; others omit jar)
+      #      Clapi-{VERSION}.jar            (Linux runner only; Windows omits jar)
       - name: Collect and rename artifacts
         shell: bash
         run: |
@@ -231,10 +224,10 @@ jobs:
 
           # ── JAR ──────────────────────────────────────────────────────────────
           # packageClapiJar already wrote it to build/distribute/Clapi-{VERSION}.jar.
-          # On non-macOS runners we remove it so each runner only uploads its own artifact.
+          # Only the designated runner keeps it so no duplicate JAR artifacts are uploaded.
           if [[ "${{ matrix.include-jar }}" != "true" ]]; then
             rm -f "${DIST}/Clapi-${VERSION}.jar"
-            echo "Removed JAR from non-macOS runner (will be uploaded by macOS runner only)"
+            echo "Removed JAR from ${PLATFORM} runner (uploaded by Linux runner only)"
           else
             JAR="${DIST}/Clapi-${VERSION}.jar"
             if [[ ! -f "${JAR}" ]]; then
@@ -274,10 +267,179 @@ jobs:
           path: ui-desktop/build/distribute/
           if-no-files-found: error
 
+  build-macos:
+    name: Build (macos via Codemagic)
+    needs: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Read app version
+        id: version
+        shell: bash
+        run: |
+          VERSION=$(grep '^appVersion=' gradle.properties | cut -d'=' -f2 | tr -d '[:space:]')
+          if [[ -z "${VERSION}" ]]; then
+            echo "ERROR: appVersion not found in gradle.properties"
+            exit 1
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "Detected app version: ${VERSION}"
+
+      - name: Validate Codemagic secrets
+        shell: bash
+        env:
+          CODEMAGIC_API_TOKEN: ${{ secrets.CODEMAGIC_API_TOKEN }}
+          CODEMAGIC_APP_ID: ${{ secrets.CODEMAGIC_APP_ID }}
+        run: |
+          if [[ -z "${CODEMAGIC_API_TOKEN}" ]]; then
+            echo "ERROR: Repository secret CODEMAGIC_API_TOKEN is not set."
+            exit 1
+          fi
+          if [[ -z "${CODEMAGIC_APP_ID}" ]]; then
+            echo "ERROR: Repository secret CODEMAGIC_APP_ID is not set."
+            exit 1
+          fi
+
+      - name: Trigger Codemagic macOS workflow
+        id: codemagic
+        uses: codemagic-ci-cd/trigger-codemagic-workflow-action@v3.0.1
+        with:
+          app-id: ${{ secrets.CODEMAGIC_APP_ID }}
+          workflow-id: macos-release
+          token: ${{ secrets.CODEMAGIC_API_TOKEN }}
+          labels: |
+            github-actions
+            sha-${{ github.sha }}
+
+      - name: Wait for Codemagic build and download macOS DMG
+        shell: bash
+        env:
+          CODEMAGIC_API_TOKEN: ${{ secrets.CODEMAGIC_API_TOKEN }}
+          BUILD_API_URL: ${{ steps.codemagic.outputs.build-api-url }}
+          BUILD_URL: ${{ steps.codemagic.outputs.build-url }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          echo "Codemagic build triggered: ${BUILD_URL}"
+          echo "Polling ${BUILD_API_URL} ..."
+
+          STATUS="queued"
+          CONSECUTIVE_ERRORS=0
+          RESPONSE=""
+
+          while true; do
+            sleep 20
+            if ! RESPONSE=$(curl -fsSL -H "x-auth-token: ${CODEMAGIC_API_TOKEN}" "${BUILD_API_URL}"); then
+              CONSECUTIVE_ERRORS=$((CONSECUTIVE_ERRORS + 1))
+              echo "Warning: Codemagic status poll failed (${CONSECUTIVE_ERRORS}/5)"
+              if [[ "${CONSECUTIVE_ERRORS}" -ge 5 ]]; then
+                echo "ERROR: Failed to poll Codemagic build status 5 times in a row. Check ${BUILD_URL}"
+                exit 1
+              fi
+              continue
+            fi
+            CONSECUTIVE_ERRORS=0
+
+            STATUS=$(echo "${RESPONSE}" | jq -r '.build.status // "unknown"')
+            echo "Codemagic build status: ${STATUS}"
+
+            case "${STATUS}" in
+              finished)
+                break
+                ;;
+              failed|canceled|cancelled|timeout|skipped)
+                echo "ERROR: Codemagic build ended with status '${STATUS}'. Logs: ${BUILD_URL}"
+                exit 1
+                ;;
+              *)
+                ;;
+            esac
+          done
+
+          DMG_URL=$(echo "${RESPONSE}" | jq -r '
+            (.build.artefacts // .build.artifactLinks // [])
+            | map(select((.name // "") | endswith(".dmg")))
+            | first
+            | .url // empty
+          ')
+
+          if [[ -z "${DMG_URL}" ]]; then
+            echo "ERROR: Codemagic build finished without a .dmg artifact."
+            echo "${RESPONSE}" | jq '.build | {status, artefacts, artifactLinks}'
+            exit 1
+          fi
+
+          DIST="ui-desktop/build/distribute"
+          mkdir -p "${DIST}"
+          TARGET="${DIST}/Clapi-${VERSION}-macos.dmg"
+
+          # Prefer a short-lived public download URL (15 min) so redirects to object storage
+          # do not forward or fail on x-auth-token; fall back to direct authenticated download.
+          EXPIRES_AT=$(($(date +%s) + 900))
+          PUBLIC_URL=$(curl -fsSL -X POST "${DMG_URL}/public-url" \
+            -H "Content-Type: application/json" \
+            -H "x-auth-token: ${CODEMAGIC_API_TOKEN}" \
+            -d "{\"expiresAt\": ${EXPIRES_AT}}" 2>/dev/null | jq -r '.url // empty' || true)
+
+          if [[ -n "${PUBLIC_URL}" ]]; then
+            echo "Downloading macOS DMG via temporary Codemagic artifact URL..."
+            curl -fsSL "${PUBLIC_URL}" -o "${TARGET}"
+          else
+            echo "Downloading macOS DMG via authenticated Codemagic artifact URL..."
+            curl -fsSL -H "x-auth-token: ${CODEMAGIC_API_TOKEN}" "${DMG_URL}" -o "${TARGET}"
+          fi
+
+          if [[ ! -s "${TARGET}" ]]; then
+            echo "ERROR: Downloaded macOS DMG is missing or empty at ${TARGET}"
+            exit 1
+          fi
+
+          ls -lh "${DIST}"
+
+      - name: Cancel Codemagic build if workflow was canceled
+        if: cancelled() && steps.codemagic.outputs.build-id != ''
+        shell: bash
+        env:
+          CODEMAGIC_API_TOKEN: ${{ secrets.CODEMAGIC_API_TOKEN }}
+          BUILD_ID: ${{ steps.codemagic.outputs.build-id }}
+        run: |
+          curl -fsSL -X POST \
+            -H "x-auth-token: ${CODEMAGIC_API_TOKEN}" \
+            "https://api.codemagic.io/builds/${BUILD_ID}/cancel" || true
+
+      - name: Verify artifact versions match gradle.properties
+        shell: bash
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          FAILURES=0
+          for f in ui-desktop/build/distribute/*; do
+            name=$(basename "${f}")
+            if [[ "${name}" != *"${VERSION}"* ]]; then
+              echo "FAIL: '${name}' does not contain version '${VERSION}'"
+              FAILURES=$((FAILURES + 1))
+            fi
+          done
+          if [[ "${FAILURES}" -ne 0 ]]; then
+            echo "${FAILURES} artifact(s) failed version verification"
+            exit 1
+          fi
+          echo "All artifacts verified for version ${VERSION}"
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: clapi-macos-${{ github.sha }}
+          path: ui-desktop/build/distribute/
+          if-no-files-found: error
+
   # ─── Release job (tag pushes only) ─────────────────────────────────────────
   release:
     name: Create GitHub Release
-    needs: build
+    needs: [build, build-macos]
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/v')
 

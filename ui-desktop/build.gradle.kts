@@ -5,6 +5,7 @@ import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URI
 import java.nio.file.Files
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.jar.Attributes
 import java.util.jar.JarOutputStream
@@ -543,14 +544,43 @@ fun runPackagedSmokeSuite(
     runStdioMcp: Boolean,
     runShutdownOnly: Boolean,
 ) {
+    fun drainAsync(stream: java.io.InputStream, name: String): Pair<StringBuilder, Thread> {
+        val buf = StringBuilder()
+        val thread = Thread({
+            runCatching {
+                stream.bufferedReader().use { reader ->
+                    val chunk = CharArray(4096)
+                    while (true) {
+                        val n = reader.read(chunk)
+                        if (n < 0) break
+                        synchronized(buf) {
+                            buf.append(chunk, 0, n)
+                        }
+                    }
+                }
+            }
+        }, name).apply {
+            isDaemon = true
+            start()
+        }
+        return buf to thread
+    }
+
+    fun snapshot(buf: StringBuilder): String = synchronized(buf) { buf.toString() }
+
     fun runChecked(label: String, args: List<String>, timeoutSec: Long = 60L): String {
+        println("[smoke] Running $label (${launcherPrefix.joinToString(" ")})")
         val pb = ProcessBuilder(launcherPrefix + args).directory(workDir).redirectErrorStream(true)
         val proc = pb.start()
-        val output = proc.inputStream.bufferedReader().readText()
+        val (outBuf, readerThread) = drainAsync(proc.inputStream, "clapi-smoke-$label-out")
         if (!proc.waitFor(timeoutSec, TimeUnit.SECONDS)) {
             proc.destroyForcibly()
-            throw GradleException("$label timed out after ${timeoutSec}s. Output:\n$output")
+            proc.waitFor(5, TimeUnit.SECONDS)
+            readerThread.join(2_000)
+            throw GradleException("$label timed out after ${timeoutSec}s. Output:\n${snapshot(outBuf)}")
         }
+        readerThread.join(5_000)
+        val output = snapshot(outBuf)
         if (proc.exitValue() != 0) {
             throw GradleException("$label failed with exit=${proc.exitValue()}. Output:\n$output")
         }
@@ -569,18 +599,38 @@ fun runPackagedSmokeSuite(
         }
 
         // Verify --mcp-http-headless live HTTP JSON-RPC initialize + clean stdin-EOF exit
+        println("[smoke] Running mcp-http-headless (${launcherPrefix.joinToString(" ")})")
         val mcpHttpDir = File(smokeDir, "mcp-http").apply { mkdirs() }
         val httpProc = ProcessBuilder(
             launcherPrefix + listOf("--mcp-http-headless", "--mcp-port", "0", "--dir", mcpHttpDir.absolutePath)
         ).directory(workDir).redirectErrorStream(true).start()
         try {
-            val reader = httpProc.inputStream.bufferedReader()
-            var readyUrl: String? = null
+            val eofSentinel = "\u0000__EOF__"
+            val lineQueue = LinkedBlockingQueue<String>()
             val allLines = mutableListOf<String>()
+            val httpReaderThread = Thread({
+                runCatching {
+                    httpProc.inputStream.bufferedReader().use { reader ->
+                        while (true) {
+                            val line = reader.readLine() ?: break
+                            synchronized(allLines) { allLines += line }
+                            lineQueue.offer(line)
+                        }
+                    }
+                }
+                lineQueue.offer(eofSentinel)
+            }, "clapi-smoke-mcp-http-out").apply {
+                isDaemon = true
+                start()
+            }
+
+            var readyUrl: String? = null
             val deadline = System.currentTimeMillis() + 30_000L
-            while (System.currentTimeMillis() < deadline) {
-                val line = reader.readLine() ?: break
-                allLines += line
+            while (true) {
+                val remainingMs = deadline - System.currentTimeMillis()
+                if (remainingMs <= 0L) break
+                val line = lineQueue.poll(remainingMs, TimeUnit.MILLISECONDS) ?: break
+                if (line == eofSentinel) break
                 val match = Regex("""CLAPI_MCP_READY\s+url=(\S+)""").find(line)
                 if (match != null) {
                     readyUrl = match.groupValues[1]
@@ -588,7 +638,8 @@ fun runPackagedSmokeSuite(
                 }
             }
             if (readyUrl == null) {
-                throw GradleException("mcp-http-headless did not print CLAPI_MCP_READY. Output:\n${allLines.joinToString("\n")}")
+                val captured = synchronized(allLines) { allLines.joinToString("\n") }
+                throw GradleException("mcp-http-headless did not print CLAPI_MCP_READY within 30s. Output:\n$captured")
             }
 
             val conn = URI(readyUrl).toURL().openConnection() as HttpURLConnection
@@ -611,33 +662,46 @@ fun runPackagedSmokeSuite(
             httpProc.outputStream.close()
             if (!httpProc.waitFor(15, TimeUnit.SECONDS)) {
                 httpProc.destroyForcibly()
-                throw GradleException("mcp-http-headless did not exit cleanly after stdin EOF")
+                httpProc.waitFor(5, TimeUnit.SECONDS)
+                httpReaderThread.join(2_000)
+                val captured = synchronized(allLines) { allLines.joinToString("\n") }
+                throw GradleException("mcp-http-headless did not exit cleanly after stdin EOF. Output:\n$captured")
             }
+            httpReaderThread.join(2_000)
             if (httpProc.exitValue() != 0) {
-                throw GradleException("mcp-http-headless exited with non-zero code ${httpProc.exitValue()}")
+                val captured = synchronized(allLines) { allLines.joinToString("\n") }
+                throw GradleException("mcp-http-headless exited with non-zero code ${httpProc.exitValue()}. Output:\n$captured")
             }
         } finally {
             if (httpProc.isAlive) httpProc.destroyForcibly()
         }
 
         if (runStdioMcp) {
+            println("[smoke] Running mcp-stdio (${launcherPrefix.joinToString(" ")})")
             val mcpStdioDir = File(smokeDir, "mcp-stdio").apply { mkdirs() }
             val stdioProc = ProcessBuilder(
                 launcherPrefix + listOf("--mcp", "--dir", mcpStdioDir.absolutePath)
             ).directory(workDir).start()
             try {
+                val (stdoutBuf, stdoutThread) = drainAsync(stdioProc.inputStream, "clapi-smoke-mcp-stdio-out")
+                val (stderrBuf, stderrThread) = drainAsync(stdioProc.errorStream, "clapi-smoke-mcp-stdio-err")
                 val initLine = """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"smoke","version":"1.0"}}}"""
                 stdioProc.outputStream.bufferedWriter().use { w ->
                     w.write(initLine)
                     w.newLine()
                     w.flush()
                 }
-                val stdout = stdioProc.inputStream.bufferedReader().readText()
-                val stderr = stdioProc.errorStream.bufferedReader().readText()
                 if (!stdioProc.waitFor(20, TimeUnit.SECONDS)) {
                     stdioProc.destroyForcibly()
-                    throw GradleException("mcp stdio smoke test timed out. stdout=$stdout stderr=$stderr")
+                    stdioProc.waitFor(5, TimeUnit.SECONDS)
+                    stdoutThread.join(2_000)
+                    stderrThread.join(2_000)
+                    throw GradleException("mcp stdio smoke test timed out. stdout=${snapshot(stdoutBuf)} stderr=${snapshot(stderrBuf)}")
                 }
+                stdoutThread.join(5_000)
+                stderrThread.join(5_000)
+                val stdout = snapshot(stdoutBuf)
+                val stderr = snapshot(stderrBuf)
                 if (stdioProc.exitValue() != 0 || !stdout.contains("protocolVersion")) {
                     throw GradleException("mcp stdio smoke test failed (exit=${stdioProc.exitValue()}). stdout=$stdout stderr=$stderr")
                 }
