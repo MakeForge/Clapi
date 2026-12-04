@@ -188,7 +188,6 @@ private suspend fun ApplicationCall.handleMcpPost(gate: McpAuthGate) {
     val session = if (stateless) McpMockSession() else McpMockProtocol.requireOrCreate(sessionHeader)
     if (!stateless) McpMockProtocol.sessions[session.id] = session
     val handled = McpMockProtocol.handle(body, session, extra)
-    extra.forEach { outbound -> session.serverPushes.trySend(outbound) }
     if (handled != null && handled["result"] != null) {
         val method = runCatching {
             mcpMockJson.parseToJsonElement(body) as JsonObject
@@ -217,6 +216,8 @@ private suspend fun ApplicationCall.handleMcpPost(gate: McpAuthGate) {
         })
         return
     }
+    // Only forward extra server pushes over the GET SSE stream when not already streamed on the POST SSE response.
+    extra.forEach { outbound -> session.serverPushes.trySend(outbound) }
     val result = McpMockProtocol.resolveWaitResult(session, handled)
     if (result == null) {
         respond(HttpStatusCode.Accepted)
