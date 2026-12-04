@@ -69,7 +69,8 @@ import org.jetbrains.compose.resources.painterResource
 internal fun WebSocketMessagePane(
     tab: RequestTabState,
     markDirty: () -> Unit,
-    onSend: () -> Unit,
+    onSend: () -> Unit = {},
+    showSendButton: Boolean = true,
 ) {
     var renamingVariantIndex by remember { mutableStateOf<Int?>(null) }
 
@@ -243,30 +244,32 @@ internal fun WebSocketMessagePane(
                     },
                 )
 
-                // Send Button
-                val isConnected = tab.webSocketConnectionState == ConnectionState.CONNECTED
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(if (isConnected) ClapiColors.Primary else ClapiColors.Primary.copy(alpha = 0.35f))
-                        .clickable(enabled = isConnected) { onSend() }
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                        .testTag("websocket-send-button"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Icon(
-                        painter = painterResource(Res.drawable.ic_send),
-                        contentDescription = "Send",
-                        tint = ClapiColors.OnPrimary,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Text(
-                        text = Strings.t("websocket_send"),
-                        color = ClapiColors.OnPrimary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                if (showSendButton) {
+                    // Send Button
+                    val isConnected = tab.webSocketConnectionState == ConnectionState.CONNECTED
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(if (isConnected) ClapiColors.Primary else ClapiColors.Primary.copy(alpha = 0.35f))
+                            .clickable(enabled = isConnected) { onSend() }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .testTag("websocket-send-button"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(Res.drawable.ic_send),
+                            contentDescription = "Send",
+                            tint = ClapiColors.OnPrimary,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            text = Strings.t("websocket_send"),
+                            color = ClapiColors.OnPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
                 }
             }
         }

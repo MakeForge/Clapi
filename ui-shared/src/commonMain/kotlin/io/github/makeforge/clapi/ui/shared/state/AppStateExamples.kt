@@ -876,6 +876,7 @@ object AppStateExamples {
             )
             rabbitMqRoutingKey = "order.created"
             selectedRabbitMqTab = RabbitMqEditorTab.MESSAGE
+            webSocketMessageFormat = WebSocketMessageType.JSON
             webSocketOutgoingPayload = """{
   "orderId": "ord_98721",
   "customerId": "cust_4821",
@@ -960,6 +961,7 @@ object AppStateExamples {
             rabbitMqRoutingKey = "order.#"
             rabbitMqConnectionStatus = io.github.makeforge.clapi.core.model.RabbitMqConnectionStatus.CONNECTED
             selectedRabbitMqTab = RabbitMqEditorTab.AMQP
+            webSocketMessageFormat = WebSocketMessageType.JSON
             rabbitMqMessages.addAll(
                 listOf(
                     io.github.makeforge.clapi.core.model.RabbitMqDeliveryMessage(
@@ -1053,6 +1055,7 @@ object AppStateExamples {
             )
             rabbitMqRoutingKey = "inventory.check"
             selectedRabbitMqTab = RabbitMqEditorTab.MESSAGE
+            webSocketMessageFormat = WebSocketMessageType.JSON
             webSocketOutgoingPayload = """{
   "sku": "KB-ERG-920",
   "warehouseId": "wh_us_east_1"

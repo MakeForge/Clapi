@@ -118,7 +118,6 @@ fun RabbitMqRequestEditor(
                 tab = tab,
                 state = state,
                 markDirty = markDirty,
-                onSend = onPrimaryAction,
             )
         }
         val rightPane: @Composable () -> Unit = {
@@ -160,7 +159,6 @@ private fun RabbitMqLeftPane(
     tab: RequestTabState,
     state: AppState,
     markDirty: () -> Unit,
-    onSend: () -> Unit,
 ) {
     val visibleTabs = remember(tab.rabbitMqMode) {
         if (tab.rabbitMqMode == RabbitMqOperationMode.SUBSCRIBE) {
@@ -232,7 +230,7 @@ private fun RabbitMqLeftPane(
                 RabbitMqEditorTab.MESSAGE -> WebSocketMessagePane(
                     tab = tab,
                     markDirty = markDirty,
-                    onSend = onSend,
+                    showSendButton = false,
                 )
                 RabbitMqEditorTab.AMQP -> RabbitMqAmqpTab(tab = tab)
                 RabbitMqEditorTab.HEADERS -> RabbitMqHeadersPropsTab(tab = tab, state = state)

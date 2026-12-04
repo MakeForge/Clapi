@@ -69,6 +69,7 @@ allprojects {
     }
 
     tasks.withType<Test>().configureEach {
+        jvmArgs("--enable-native-access=ALL-UNNAMED")
         systemProperty("clapi.dir", "${project.layout.buildDirectory.get().asFile.absolutePath}/test-clapi-storage")
         systemProperty("skiko.data.path", "/tmp/skiko")
     }
