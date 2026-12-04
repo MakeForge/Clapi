@@ -10,13 +10,13 @@ Use headless mode when connecting terminal-based or editor-spawned MCP clients d
 
 ```bash
 # Using the installed native binary:
-clapi --mcp
+Clapi --mcp
 
 # With a custom workspace directory:
-clapi --mcp --dir /path/to/workspace
+Clapi --mcp --dir /path/to/workspace
 
-# Using the universal fat JAR:
-java -jar Clapi.jar --mcp --dir /path/to/workspace
+# Using the standalone fat JAR:
+java -jar Clapi-<version>-linux-x86_64.jar --mcp --dir /path/to/workspace
 ```
 
 Example MCP client configuration (`claude_desktop_config.json` / `.mcp.json`):
@@ -25,7 +25,7 @@ Example MCP client configuration (`claude_desktop_config.json` / `.mcp.json`):
 {
   "mcpServers": {
     "clapi": {
-      "command": "clapi",
+      "command": "Clapi",
       "args": ["--mcp"]
     }
   }

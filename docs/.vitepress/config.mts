@@ -296,16 +296,6 @@ export default defineConfig({
       }
     },
 
-    markdown: {
-      codeTransformers: [
-        {
-          pre(node) {
-            node.properties['v-pre'] = ''
-          }
-        }
-      ]
-    },
-
     socialLinks: [
       { icon: 'github', link: 'https://github.com/makeforge/clapi' }
     ],
@@ -313,6 +303,28 @@ export default defineConfig({
     footer: {
       message: 'Released under the Apache-2.0 License',
       copyright: 'Copyright © 2026 MakeForge'
+    }
+  },
+
+  markdown: {
+    codeTransformers: [
+      {
+        pre(node) {
+          node.properties['v-pre'] = '';
+        }
+      }
+    ],
+    config(md) {
+      const defaultCodeInline = md.renderer.rules.code_inline;
+      md.renderer.rules.code_inline = (tokens, idx, options, env, self) => {
+        const token = tokens[idx];
+        if (token.content.includes('{{') || token.content.includes('}}')) {
+          token.attrSet('v-pre', '');
+        }
+        return defaultCodeInline
+          ? defaultCodeInline(tokens, idx, options, env, self)
+          : self.renderToken(tokens, idx, options);
+      };
     }
   }
 });
