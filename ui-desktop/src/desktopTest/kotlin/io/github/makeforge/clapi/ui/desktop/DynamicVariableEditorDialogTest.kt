@@ -183,7 +183,7 @@ class DynamicVariableEditorDialogTest {
         try {
             System.setProperty("clapi.dev", "false")
             assertEquals(
-                "https://makeforge.github.io/Clapi/environments/dynamic-variables",
+                "https://makeforge.github.io/Clapi/organization/environments/dynamic-variables",
                 DocsLinks.dynamicVariables,
             )
 
@@ -208,14 +208,14 @@ class DynamicVariableEditorDialogTest {
                 .performClick()
 
             assertEquals(
-                listOf("https://makeforge.github.io/Clapi/environments/dynamic-variables"),
+                listOf("https://makeforge.github.io/Clapi/organization/environments/dynamic-variables"),
                 openedUrls,
             )
 
             // Verify local dev mode switches DocsLinks base URL to http://localhost:5173
             System.setProperty("clapi.dev", "true")
             assertEquals(
-                "http://localhost:5173/environments/dynamic-variables",
+                "http://localhost:5173/organization/environments/dynamic-variables",
                 DocsLinks.dynamicVariables,
             )
         } finally {

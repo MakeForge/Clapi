@@ -16,8 +16,8 @@ MCP Tools allow AI models and clients to execute computational actions (e.g. run
 ## Tool Exploration
 
 <ThemedScreenshot
-  light="/screenshots/mcp-tools.png"
-  dark="/screenshots/mcp-tools.png"
+  light="/generated/screenshots/MainScreenPreviewsKt.MainScreenMcpPreviewLight.W1600dp_H800dp.png"
+  dark="/generated/screenshots/MainScreenPreviewsKt.MainScreenMcpPreviewDark.W1600dp_H800dp.png"
   alt="Clapi MCP Tools Discovery and Execution"
   :crop="false"
 />

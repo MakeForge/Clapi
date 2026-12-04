@@ -31,39 +31,39 @@ object DocsLinks {
 
     /** Workspaces & Collections documentation page. */
     val collections: String
-        get() = url("/workspaces/collections")
+        get() = url("/organization/workspace/collections")
 
-    /** Folders and Inheritance documentation page. */
+    /** Folders and Request Defaults documentation page. */
     val folders: String
-        get() = url("/workspaces/folders-and-inheritance")
+        get() = url("/organization/workspace/request-defaults")
 
     /** Protobuf Settings documentation page. */
     val protobufSettings: String
-        get() = url("/workspaces/protobuf-settings")
+        get() = url("/organization/workspace/protobuf-settings")
 
     /** Git Sync Overview documentation page. */
     val gitSync: String
-        get() = url("/collaboration/git-sync-overview")
+        get() = url("/organization/collaboration/git-sync-overview")
 
     /** Git Operations documentation page. */
     val gitOperations: String
-        get() = url("/collaboration/git-operations")
+        get() = url("/organization/collaboration/git-operations")
 
     /** Dedicated documentation subpage for Built-in & User-Defined Dynamic Variables. */
     val dynamicVariables: String
-        get() = url("/environments/dynamic-variables")
+        get() = url("/organization/environments/dynamic-variables")
 
     /** Variable Scopes & Syntax documentation page. */
     val variables: String
-        get() = url("/environments/variables")
+        get() = url("/organization/environments/variables")
 
     /** Environments documentation page. */
     val environments: String
-        get() = url("/environments/environments")
+        get() = url("/organization/environments/environments")
 
     /** Secret Managers documentation page. */
     val secretManagers: String
-        get() = url("/environments/secret-managers")
+        get() = url("/organization/environments/secret-managers")
 
     /** HTTP Requests documentation page. */
     val http: String
@@ -94,19 +94,19 @@ object DocsLinks {
 
     /** Scripting Engine Architecture documentation page. */
     val scriptingArchitecture: String
-        get() = url("/scripting/engine-architecture")
+        get() = url("/automation/engine-architecture")
 
     /** Pre-Request Scripting documentation page. */
     val preRequestScripting: String
-        get() = url("/scripting/pre-request")
+        get() = url("/automation/pre-request")
 
     /** Post-Response Assertions documentation page. */
     val postResponseTests: String
-        get() = url("/scripting/post-response-tests")
+        get() = url("/automation/post-response-tests")
 
     /** Scripting API Reference documentation page. */
     val scriptingApiReference: String
-        get() = url("/scripting/api-reference")
+        get() = url("/automation/api-reference")
 
     /** Keyboard Shortcuts reference page. */
     val shortcuts: String
@@ -118,19 +118,19 @@ object DocsLinks {
 
     /** Import documentation page. */
     val importDocs: String
-        get() = url("/import-export/import")
+        get() = url("/settings/import-export/import")
 
     /** Export documentation page. */
     val exportDocs: String
-        get() = url("/import-export/export")
+        get() = url("/settings/import-export/export")
 
     /** Zero-Telemetry documentation page. */
     val zeroTelemetry: String
-        get() = url("/security/zero-telemetry")
+        get() = url("/about/zero-telemetry")
 
-    /** KSafe Encryption documentation page. */
+    /** Encrypted Credentials (KSafe) documentation page. */
     val ksafeEncryption: String
-        get() = url("/security/ksafe-encryption")
+        get() = url("/about/encrypted-credentials")
 
     /** Techstack documentation page. */
     val techstack: String
@@ -138,5 +138,5 @@ object DocsLinks {
 
     /** SBOM & Vulnerabilities documentation page. */
     val sbomVulnerabilities: String
-        get() = url("/security/sbom-vulnerabilities")
+        get() = url("/about/sbom-vulnerabilities")
 }

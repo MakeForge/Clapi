@@ -1,14 +1,31 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitepress';
+
+const base = process.env.GITHUB_PAGES ? '/Clapi/' : '/';
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const gradlePropsPath = path.resolve(__dirname, '../../gradle.properties');
+const appVersionMatch = fs.existsSync(gradlePropsPath)
+  ? fs.readFileSync(gradlePropsPath, 'utf-8').match(/^appVersion\s*=\s*(.+)$/m)
+  : null;
+const appVersion = appVersionMatch ? appVersionMatch[1].trim() : '1.0.0';
 
 export default defineConfig({
   title: 'Clapi',
   description: 'Documentation for Clapi — Bullshit-Free API Client & MCP Workbench',
-  base: process.env.GITHUB_PAGES ? '/Clapi/' : '/',
+  base,
   cleanUrls: true,
+  vite: {
+    define: {
+      __CLAPI_APP_VERSION__: JSON.stringify(appVersion),
+    },
+  },
 
   head: [
-    ['link', { rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml' }],
-    ['link', { rel: 'mask-icon', href: '/favicon.svg', color: '#ffffff' }],
+    ['link', { rel: 'icon', href: `${base}logo.svg`, type: 'image/svg+xml' }],
+    ['link', { rel: 'alternate icon', href: `${base}favicon.ico` }],
+    ['link', { rel: 'mask-icon', href: `${base}logo.svg`, color: '#ffffff' }],
     ['meta', { name: 'theme-color', content: '#6750a4' }]
   ],
 

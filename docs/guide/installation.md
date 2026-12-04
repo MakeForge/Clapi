@@ -11,6 +11,41 @@ description: How to download, install, and run Clapi on macOS, Linux, and Window
   <span class="badge badge-protocol">macOS</span>
 </p>
 
+## Installation by Platform
+
+### Windows (`x64`)
+
+Download and run the latest NSIS installer, then follow the setup wizard:
+
+<InstallCommand target="windows" />
+
+### Linux (`amd64` / `x86_64`)
+
+#### Debian / Ubuntu / Linux Mint (`.deb`)
+
+<InstallCommand target="linux-deb" />
+
+#### Fedora / RHEL / openSUSE (`.rpm`)
+
+<InstallCommand target="linux-rpm" />
+
+### macOS (Apple Silicon `arm64`)
+
+Download and open the latest `.dmg` from Terminal, then drag **Clapi** into `/Applications`:
+
+<InstallCommand target="macos" />
+
+::: tip macOS First Launch Note
+If macOS reports that the app cannot be opened because Apple cannot check it for malicious software, right-click **Clapi** in `/Applications` → **Open** → **Open**, or allow it under **System Settings → Privacy & Security → Open Anyway**.
+:::
+
+## Standalone Fat JAR (Linux `x86_64`)
+
+If you prefer running Clapi with a system JVM on Linux `x86_64` (requires **JDK 25+**):
+
+<InstallCommand target="linux-jar" />
+
+
 ## System Requirements
 
 | Operating System | Architecture | Minimum |
@@ -31,43 +66,4 @@ Clapi ships as a self-contained desktop application with its own bundled runtime
 | **Linux (Fedora / RHEL / openSUSE)** | `x86_64` | RPM Package (`.rpm`) | `Clapi-<version>-linux-x86_64.rpm` |
 | **Linux (Standalone JAR)** | `x86_64` | Runnable Fat JAR (`.jar`) | `Clapi-<version>-linux-x86_64.jar` |
 
-All release artifacts are published on [GitHub Releases](https://github.com/MakeForge/Clapi/releases/latest).
-
-## Installation by Platform
-
-### Windows (`x64`)
-1. Download `Clapi-<version>-windows-x64.exe` from [GitHub Releases](https://github.com/MakeForge/Clapi/releases/latest).
-2. Run the NSIS setup wizard and choose your installation directory and shortcuts.
-3. Launch **Clapi** from the Start Menu or Desktop shortcut.
-
-### Linux (`amd64` / `x86_64`)
-Download the native package matching your distribution from [GitHub Releases](https://github.com/MakeForge/Clapi/releases/latest):
-
-#### Debian / Ubuntu / Linux Mint (`.deb`)
-```bash
-sudo apt install ./Clapi-<version>-linux-amd64.deb
-```
-*(Alternatively: `sudo dpkg -i Clapi-<version>-linux-amd64.deb && sudo apt-get install -f`)*
-
-#### Fedora / RHEL / openSUSE (`.rpm`)
-```bash
-sudo dnf install ./Clapi-<version>-linux-x86_64.rpm
-```
-*(Alternatively: `sudo rpm -i Clapi-<version>-linux-x86_64.rpm`)*
-
-### macOS (Apple Silicon `arm64`)
-1. Download `Clapi-<version>-macos-arm64.dmg` from [GitHub Releases](https://github.com/MakeForge/Clapi/releases/latest).
-2. Open the `.dmg` file and drag **Clapi** into your `/Applications` directory.
-3. Launch Clapi from Spotlight (`⌘ + Space`) or Finder.
-
-::: tip macOS First Launch Note
-If macOS reports that the app cannot be opened because Apple cannot check it for malicious software, right-click **Clapi** in `/Applications` → **Open** → **Open**, or allow it under **System Settings → Privacy & Security → Open Anyway**.
-:::
-
-## Standalone Fat JAR (Linux `x86_64`)
-
-If you prefer running Clapi with a system JVM on Linux `x86_64` (requires **JDK 25+**):
-
-```bash
-java -jar Clapi-<version>-linux-x86_64.jar
-```
+All release artifacts are published on [GitHub Releases](https://github.com/MakeForge/Clapi/releases/latest). The commands below automatically resolve to the latest published version.

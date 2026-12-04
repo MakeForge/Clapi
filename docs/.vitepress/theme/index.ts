@@ -1,7 +1,9 @@
-import DefaultTheme, {VPButton} from 'vitepress/theme';
+import DefaultTheme from 'vitepress/theme';
 import {h} from 'vue';
 import ThemedScreenshot from './components/ThemedScreenshot.vue';
 import HeroProtocolIcons from './components/HeroProtocolIcons.vue';
+import SmartDownloadButton from './components/SmartDownloadButton.vue';
+import InstallCommand from './components/InstallCommand.vue';
 import './custom.css';
 
 function scrollActiveSidebarItem(behavior: ScrollBehavior = 'smooth') {
@@ -37,6 +39,7 @@ export default {
   extends: DefaultTheme,
   enhanceApp({app, router}) {
     app.component('ThemedScreenshot', ThemedScreenshot);
+    app.component('InstallCommand', InstallCommand);
 
     if (typeof window !== 'undefined') {
       // Scroll active sidebar item into view on initial page load
@@ -96,14 +99,7 @@ export default {
           h(
               'div',
               { class: 'nav-search-cta' },
-              [
-                h(VPButton, {
-                  text: 'Download',
-                  href: 'https://github.com/MakeForge/Clapi/releases/latest',
-                  theme: 'brand', // 'brand' | 'alt' | 'sponsor'
-                  size: 'medium', // 'medium' | 'big'
-                }),
-              ]
+              [h(SmartDownloadButton)]
           ),
     });
   },
