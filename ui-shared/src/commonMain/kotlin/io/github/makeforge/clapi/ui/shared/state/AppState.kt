@@ -333,6 +333,20 @@ class AppState(openDefaultTab: Boolean = true) {
             }
         }
 
+    /** Updates bottom-panel test results when executions occur outside an open request tab (e.g., MCP). */
+    fun setStandaloneTestResults(entries: List<TestResultEntry>) {
+        if (entries.isEmpty()) {
+            standaloneTestResultsTab = null
+            return
+        }
+        val holder = standaloneTestResultsTab?.takeIf { it !in openTabs }
+            ?: RequestTabState(id = "mcp-standalone-results", name = "MCP Test Results").also {
+                standaloneTestResultsTab = it
+            }
+        holder.testResults.clear()
+        holder.testResults.addAll(entries)
+    }
+
     // ── dialogs / overlays ──
     // State lives in [DialogState]; the boolean-style properties below are thin helpers over it.
     val dialogs = DialogState()
@@ -2399,6 +2413,304 @@ class AppState(openDefaultTab: Boolean = true) {
         }
     }
 
+    /**
+     * Refreshes already-open tabs in-place after external workspace mutations (e.g., embedded MCP server)
+     * while preserving per-tab responses, test results, and unrelated unsaved user drafts.
+     *
+     * Tabs whose backing node was deleted are closed when [closeMissingLinkedTabs] is true.
+     */
+    fun refreshOpenTabsFromCollections(
+        forceRefreshIds: Set<String> = emptySet(),
+        closeMissingLinkedTabs: Boolean = false,
+    ) {
+        val references = buildRequestReferenceMap()
+        val tabsToClose = mutableListOf<String>()
+
+        openTabs.toList().forEach { tab ->
+            val node = when {
+                tab.isCollectionTab -> collections.firstOrNull {
+                    it.id == tab.id || (tab.collectionId != null && it.id == tab.collectionId)
+                }
+                tab.isFolderTab -> findNodeById(collections, tab.id)?.takeIf { it.isFolder }
+                else -> {
+                    val byId = findNodeById(collections, tab.id)?.takeIf { !it.isFolder }
+                    byId ?: tab.requestRef?.let { ref ->
+                        references.values.firstOrNull { it.requestRef == ref }?.let { findNodeById(collections, it.requestId) }
+                    }?.takeIf { !it.isFolder }
+                }
+            }
+
+            if (node == null) {
+                val isLinked = tab.isCollectionTab || tab.isFolderTab || tab.collectionId != null || tab.requestRef != null
+                if (closeMissingLinkedTabs && isLinked) {
+                    tabsToClose.add(tab.id)
+                }
+                return@forEach
+            }
+
+            val isForced = tab.id in forceRefreshIds ||
+                node.id in forceRefreshIds ||
+                (tab.collectionId != null && tab.collectionId in forceRefreshIds)
+
+            if (!tab.isDirty || isForced) {
+                refreshTabFromNode(tab, node)
+            } else if (!tab.isCollectionTab && tab.kind != RequestKind.GRPC && tab.kind != RequestKind.WEBSOCKET) {
+                applyInheritedDefaults(tab)
+            }
+        }
+
+        if (tabsToClose.isNotEmpty()) {
+            closeTabsByIds(tabsToClose)
+        }
+    }
+
+    private fun refreshTabFromNode(tab: RequestTabState, node: CollectionNode) {
+        when {
+            tab.isCollectionTab -> {
+                tab.name = node.name
+                tab.collectionName = node.name
+                tab.collectionSummary = node.summary
+                tab.collectionVersion = node.version
+                tab.variables.clear()
+                node.variableEntries?.let { entries ->
+                    tab.variables.addAll(entries.map { it.toMutableKeyValue() })
+                }
+                tab.headers.clear()
+                node.headerEntries?.let { entries ->
+                    tab.headers.addAll(entries.map {
+                        MutableKeyValue(key = it.key, value = it.value, enabled = it.enabled, secret = it.secret, kind = HeaderKind.USER)
+                    })
+                }
+                applyAuthFieldsFromNode(tab, node)
+                tab.preRequestScript = node.preRequestScript.orEmpty()
+                tab.testScript = node.testScript.orEmpty()
+                tab.collectionProtoFiles.clear()
+                tab.collectionProtoFiles.addAll(node.protoFiles.map { ProtoFileItemState(it.path, it.syncToGit) })
+                tab.collectionImportPaths.clear()
+                tab.collectionImportPaths.addAll(node.importPaths.map { ProtoImportPathState(it.path, it.enabled, it.syncToGit) })
+                tab.storageType = node.storageType
+                tab.gitRemoteUrl = node.gitRemoteUrl
+                tab.gitBranch = node.gitBranch
+                tab.markSaved()
+            }
+            tab.isFolderTab -> {
+                tab.name = node.name
+                tab.variables.clear()
+                node.variableEntries?.let { entries ->
+                    tab.variables.addAll(entries.map { it.toMutableKeyValue() })
+                }
+                tab.headers.clear()
+                node.headerEntries?.let { entries ->
+                    tab.headers.addAll(entries.map {
+                        MutableKeyValue(it.key, it.value, it.enabled, it.secret, kind = HeaderKind.USER)
+                    })
+                } ?: node.userHeaders.forEach { (k, v) ->
+                    tab.headers.add(MutableKeyValue(k, v, kind = HeaderKind.USER))
+                }
+                applyAuthFieldsFromNode(tab, node)
+                tab.preRequestScript = node.preRequestScript.orEmpty()
+                tab.testScript = node.testScript.orEmpty()
+                applyInheritedDefaults(tab)
+                tab.restoreSavedSnapshot(null)
+            }
+            else -> {
+                val prevBodyType = tab.bodyType
+                val prevBodyContents = tab.bodyContents.toMap()
+                val prevGraphQlQuery = tab.graphQlQuery
+
+                tab.name = node.name
+                tab.kind = node.kind
+                node.method?.let { tab.method = it }
+                tab.url = node.url.orEmpty()
+                tab.requestRef = node.requestRef ?: node.id
+
+                tab.params.clear()
+                if (node.queryEntries != null) {
+                    tab.params.addAll(node.queryEntries.map { MutableKeyValue(it.key, it.value, it.enabled, it.secret) })
+                } else if (tab.url.contains('?')) {
+                    syncParamsFromUrl(tab, tab.url)
+                }
+
+                tab.variables.clear()
+                node.variableEntries?.let { entries ->
+                    tab.variables.addAll(entries.map { it.toMutableKeyValue() })
+                }
+
+                tab.preRequestScript = node.preRequestScript.orEmpty()
+                tab.testScript = node.testScript.orEmpty()
+
+                tab.bodyType = node.bodyType ?: if (tab.kind == RequestKind.GRPC) BodyType.JSON else BodyType.NONE
+                tab.bodyContents.clear()
+                node.bodyContents?.forEach { (typeName, content) ->
+                    runCatching { BodyType.valueOf(typeName) }.getOrNull()?.let { tab.bodyContents[it] = content }
+                }
+                node.bodyContent?.let { content ->
+                    if (tab.bodyType != BodyType.NONE || content.isNotBlank()) {
+                        tab.bodyContent = content
+                    }
+                }
+
+                tab.formRows.clear()
+                node.formDataEntries?.forEach { e ->
+                    tab.formRows.add(MutableFormDataRow(e.key, e.type, e.value, e.description, e.enabled, e.bytesBase64))
+                }
+                tab.urlencodedRows.clear()
+                node.urlencodedEntries?.forEach { e ->
+                    tab.urlencodedRows.add(MutableFormDataRow(e.key, e.type, e.value, e.description, e.enabled))
+                }
+
+                applyAuthFieldsFromNode(tab, node)
+
+                when (tab.kind) {
+                    RequestKind.GRPC -> {
+                        tab.headers.clear()
+                        tab.bodyType = BodyType.JSON
+                        tab.protoFilePath = node.protoFilePath
+                        tab.protoFolderPath = node.protoFolderPath
+                        tab.protoSyncToGit = node.protoSyncToGit
+                            ?: ((node.protoFilePath?.let { ProtoPathResolver.isRelativeGitProtoPath(it) } == true) ||
+                                (node.protoFolderPath?.let { ProtoPathResolver.isRelativeGitProtoPath(it) } == true))
+                        tab.grpcMethod = node.grpcMethod
+                        tab.grpcMethodType = node.grpcMethodType ?: "unary"
+                        node.bodyContent?.let { tab.grpcMessageBody = it }
+                        tab.grpcMetadata.clear()
+                        node.headerEntries?.let { entries ->
+                            tab.grpcMetadata.addAll(entries.map { MutableKeyValue(it.key, it.value, it.enabled, it.secret, kind = HeaderKind.USER) })
+                        } ?: node.userHeaders.forEach { (k, v) ->
+                            tab.grpcMetadata.add(MutableKeyValue(k, v, kind = HeaderKind.USER))
+                        }
+                    }
+                    RequestKind.WEBSOCKET -> {
+                        tab.headers.clear()
+                        node.headerEntries?.let { entries ->
+                            tab.headers.addAll(entries.map { MutableKeyValue(it.key, it.value, it.enabled, it.secret, kind = HeaderKind.USER) })
+                        } ?: node.userHeaders.forEach { (k, v) ->
+                            tab.headers.add(MutableKeyValue(k, v, kind = HeaderKind.USER))
+                        }
+                        tab.webSocketMessageVariants.clear()
+                        node.webSocketVariants?.let { tab.webSocketMessageVariants.addAll(it) }
+                        if (tab.webSocketMessageVariants.isNotEmpty()) {
+                            val sel = tab.webSocketMessageVariants.indexOfFirst { it.selected == true }
+                            tab.activeWebSocketVariantIndex = if (sel >= 0) sel else 0
+                        }
+                        node.webSocketTimeout?.let { tab.webSocketTimeout = it }
+                        node.webSocketKeepAliveInterval?.let { tab.webSocketKeepAliveInterval = it }
+                        node.webSocketDocs?.let { tab.webSocketDocs = it }
+                        node.webSocketMessageFormat?.let { tab.webSocketMessageFormat = it }
+                        if (node.bodyContent != null && tab.webSocketMessageVariants.isEmpty()) {
+                            tab.webSocketOutgoingPayload = node.bodyContent
+                        }
+                    }
+                    RequestKind.RABBITMQ -> {
+                        tab.headers.clear()
+                        node.headerEntries?.let { entries ->
+                            tab.headers.addAll(entries.map { MutableKeyValue(it.key, it.value, it.enabled, it.secret, kind = HeaderKind.USER) })
+                        } ?: node.userHeaders.forEach { (k, v) ->
+                            tab.headers.add(MutableKeyValue(k, v, kind = HeaderKind.USER))
+                        }
+                        tab.webSocketMessageVariants.clear()
+                        node.webSocketVariants?.let { tab.webSocketMessageVariants.addAll(it) }
+                        if (tab.webSocketMessageVariants.isNotEmpty()) {
+                            val sel = tab.webSocketMessageVariants.indexOfFirst { it.selected == true }
+                            tab.activeWebSocketVariantIndex = if (sel >= 0) sel else 0
+                        }
+                        node.webSocketMessageFormat?.let { tab.webSocketMessageFormat = it }
+                        if (node.bodyContent != null && tab.webSocketMessageVariants.isEmpty()) {
+                            tab.webSocketOutgoingPayload = node.bodyContent
+                        }
+                        node.rabbitMqDetails?.let { d ->
+                            tab.rabbitMqMode = d.mode
+                            tab.rabbitMqConnection = d.connection
+                            d.exchange?.let { tab.rabbitMqExchange = it }
+                            d.queue?.let { tab.rabbitMqQueue = it }
+                            tab.rabbitMqRoutingKey = d.routingKey
+                            tab.rabbitMqReplyQueue = d.replyQueue.orEmpty()
+                            d.properties?.let { tab.rabbitMqProperties = it }
+                        }
+                        node.rabbitMqSettings?.let { tab.rabbitMqSettings = it }
+                        node.rabbitMqDocs?.let { tab.rabbitMqDocs = it }
+                    }
+                    RequestKind.GRAPHQL -> {
+                        tab.headers.clear()
+                        node.headerEntries?.let { entries ->
+                            tab.headers.addAll(entries.map { MutableKeyValue(it.key, it.value, it.enabled, it.secret, kind = HeaderKind.USER) })
+                        } ?: node.userHeaders.forEach { (k, v) ->
+                            tab.headers.add(MutableKeyValue(k, v, kind = HeaderKind.USER))
+                        }
+                        tab.graphQlVariants.clear()
+                        node.graphQlVariants?.let { tab.graphQlVariants.addAll(it) }
+                        if (tab.graphQlVariants.isNotEmpty()) {
+                            val sel = tab.graphQlVariants.indexOfFirst { it.selected == true }
+                            tab.activeGraphQLVariantIndex = if (sel >= 0) sel else 0
+                        }
+                        node.bodyContent?.let { tab.graphQlQuery = it }
+                        node.graphQlDocs?.let { tab.graphQlDocs = it }
+                        node.method?.name?.let { tab.graphQlMethod = it }
+                        node.graphQlSettings?.let { s ->
+                            (s.timeout as? JsonPrimitive)?.content?.let { tab.graphQlTimeout = it }
+                            (s.encodeUrl as? JsonPrimitive)?.content?.let { tab.graphQlEncodeUrl = it }
+                            (s.followRedirects as? JsonPrimitive)?.content?.let { tab.graphQlFollowRedirects = it }
+                            (s.forwardAuthorizationHeader as? JsonPrimitive)?.content?.let { tab.graphQlForwardAuthHeader = it }
+                            (s.maxRedirects as? JsonPrimitive)?.content?.let { tab.graphQlMaxRedirects = it }
+                        }
+                    }
+                    else -> {
+                        tab.headers.clear()
+                        node.headerEntries?.let { entries ->
+                            tab.headers.addAll(entries.map { entry ->
+                                val system = SystemHeaderRules.isSystemHeader(entry.key)
+                                MutableKeyValue(
+                                    entry.key, entry.value, entry.enabled, entry.secret,
+                                    kind = if (system) HeaderKind.SYSTEM else HeaderKind.USER,
+                                    keyLocked = system,
+                                )
+                            })
+                        } ?: run {
+                            tab.syncSystemHeaders()
+                            node.userHeaders.forEach { (k, v) ->
+                                val existing = tab.headers.find { h -> h.key.equals(k, ignoreCase = true) }
+                                if (existing != null) existing.value = v
+                                else tab.headers.add(MutableKeyValue(k, v, kind = HeaderKind.USER))
+                            }
+                        }
+                        tab.syncSystemHeaders()
+                        node.mcpConfig?.let { tab.mcpConfig = it }
+                    }
+                }
+
+                if (tab.kind != RequestKind.FOLDER && tab.kind != RequestKind.GRPC && tab.kind != RequestKind.WEBSOCKET) {
+                    applyInheritedDefaults(tab)
+                }
+
+                if (tab.bodyType != prevBodyType || tab.bodyContents.toMap() != prevBodyContents || tab.graphQlQuery != prevGraphQlQuery) {
+                    tab.disposeBodyViewModels()
+                }
+                tab.restoreSavedSnapshot(null)
+            }
+        }
+    }
+
+    private fun applyAuthFieldsFromNode(tab: RequestTabState, node: CollectionNode) {
+        tab.authType = node.authType ?: AuthType.NONE
+        tab.authUsername = node.authUsername.orEmpty()
+        tab.authPassword = node.authPassword.orEmpty()
+        tab.authToken = node.authToken.orEmpty()
+        tab.authApiKey = node.authApiKey.orEmpty()
+        tab.authApiValue = node.authApiValue.orEmpty()
+        tab.authApiPlacement = normalizeApiKeyPlacement(node.authApiPlacement)
+        tab.authOAuth2Flow = node.authOAuth2Flow
+        tab.authOAuth2AccessTokenUrl = node.authOAuth2AccessTokenUrl.orEmpty()
+        tab.authOAuth2RefreshTokenUrl = node.authOAuth2RefreshTokenUrl.orEmpty()
+        tab.authOAuth2AuthorizationUrl = node.authOAuth2AuthorizationUrl.orEmpty()
+        tab.authOAuth2RedirectUri = node.authOAuth2RedirectUri.orEmpty()
+        tab.authOAuth2Scope = node.authOAuth2Scope.orEmpty()
+        tab.authOAuth2ClientId = node.authOAuth2ClientId.orEmpty()
+        tab.authOAuth2ClientSecret = node.authOAuth2ClientSecret.orEmpty()
+        tab.authOAuth2CredentialsPlacement = node.authOAuth2CredentialsPlacement
+        tab.authOAuth2Username = node.authOAuth2Username.orEmpty()
+        tab.authOAuth2Password = node.authOAuth2Password.orEmpty()
+    }
+
     internal fun ensureRequestRefsInitialized() {
         ensureRequestRefsInitializedRecursive(collections)
     }
@@ -2661,6 +2973,17 @@ class AppState(openDefaultTab: Boolean = true) {
             }
         }
         return false
+    }
+
+    /** Expands all ancestor collections/folders for [nodeId] in the sidebar tree (and optionally [nodeId] itself if it is a container). */
+    fun expandNodeInTree(nodeId: String, expandSelf: Boolean = false) {
+        expandAncestorsForRequest(collections, nodeId)
+        if (expandSelf) {
+            val node = findNodeById(collections, nodeId)
+            if (node != null && (node.isFolder || node.isCollection)) {
+                collectionExpandedState[node.id] = true
+            }
+        }
     }
 
     private fun expandAncestorsForRequest(nodes: List<CollectionNode>, requestId: String): Boolean {

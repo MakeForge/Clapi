@@ -1170,8 +1170,8 @@ fun OpenCollectionItem.toCollectionNode(
         is FolderItem -> {
             val clapiExt = extensions["clapi"] as? JsonObject
             val meta = clapiExt
-                ?: (if (path.isNotEmpty()) clapiRequests?.get(path) as? JsonObject else null)
                 ?: (extensions["id"] as? JsonPrimitive)?.content?.let { clapiRequests?.get(it) as? JsonObject }
+                ?: (if (path.isNotEmpty()) clapiRequests?.get(path) as? JsonObject else null)
                 ?: clapiRequests?.get(info.name) as? JsonObject
 
             val candidateId = (meta?.get("id") as? JsonPrimitive)?.contentOrNull
@@ -1369,8 +1369,8 @@ fun OpenCollectionItem.toCollectionNode(
         is HttpRequestItem -> {
             val clapiExt = extensions["clapi"] as? JsonObject
             val meta = clapiExt
-                ?: (if (path.isNotEmpty()) clapiRequests?.get(path) as? JsonObject else null)
                 ?: (extensions["id"] as? JsonPrimitive)?.content?.let { clapiRequests?.get(it) as? JsonObject }
+                ?: (if (path.isNotEmpty()) clapiRequests?.get(path) as? JsonObject else null)
                 ?: clapiRequests?.get(info.name) as? JsonObject
 
             val candidateReqId = (meta?.get("id") as? JsonPrimitive)?.contentOrNull
@@ -1597,8 +1597,8 @@ fun OpenCollectionItem.toCollectionNode(
         is io.github.makeforge.clapi.core.model.opencollection.GrpcRequestItem -> {
             val clapiExt = extensions["clapi"] as? JsonObject
             val meta = clapiExt
-                ?: (if (path.isNotEmpty()) clapiRequests?.get(path) as? JsonObject else null)
                 ?: (extensions["id"] as? JsonPrimitive)?.content?.let { clapiRequests?.get(it) as? JsonObject }
+                ?: (if (path.isNotEmpty()) clapiRequests?.get(path) as? JsonObject else null)
                 ?: clapiRequests?.get(info.name) as? JsonObject
 
             val candidateReqId = (meta?.get("id") as? JsonPrimitive)?.contentOrNull
@@ -1768,8 +1768,8 @@ fun OpenCollectionItem.toCollectionNode(
         is io.github.makeforge.clapi.core.model.opencollection.WebSocketRequestItem -> {
             val clapiExt = extensions["clapi"] as? JsonObject
             val meta = clapiExt
-                ?: (if (path.isNotEmpty()) clapiRequests?.get(path) as? JsonObject else null)
                 ?: (extensions["id"] as? JsonPrimitive)?.content?.let { clapiRequests?.get(it) as? JsonObject }
+                ?: (if (path.isNotEmpty()) clapiRequests?.get(path) as? JsonObject else null)
                 ?: clapiRequests?.get(info.name) as? JsonObject
 
             val candidateReqId = (meta?.get("id") as? JsonPrimitive)?.contentOrNull
@@ -1834,8 +1834,8 @@ fun OpenCollectionItem.toCollectionNode(
         is io.github.makeforge.clapi.core.model.opencollection.RabbitMqRequestItem -> {
             val clapiExt = extensions["clapi"] as? JsonObject
             val meta = clapiExt
-                ?: (if (path.isNotEmpty()) clapiRequests?.get(path) as? JsonObject else null)
                 ?: (extensions["id"] as? JsonPrimitive)?.content?.let { clapiRequests?.get(it) as? JsonObject }
+                ?: (if (path.isNotEmpty()) clapiRequests?.get(path) as? JsonObject else null)
                 ?: clapiRequests?.get(info.name) as? JsonObject
 
             val candidateReqId = (meta?.get("id") as? JsonPrimitive)?.contentOrNull
@@ -1928,8 +1928,8 @@ fun OpenCollectionItem.toCollectionNode(
         is io.github.makeforge.clapi.core.model.opencollection.GraphQLRequestItem -> {
             val clapiExt = extensions["clapi"] as? JsonObject
             val meta = clapiExt
-                ?: (if (path.isNotEmpty()) clapiRequests?.get(path) as? JsonObject else null)
                 ?: (extensions["id"] as? JsonPrimitive)?.content?.let { clapiRequests?.get(it) as? JsonObject }
+                ?: (if (path.isNotEmpty()) clapiRequests?.get(path) as? JsonObject else null)
                 ?: clapiRequests?.get(info.name) as? JsonObject
 
             val candidateReqId = (meta?.get("id") as? JsonPrimitive)?.contentOrNull

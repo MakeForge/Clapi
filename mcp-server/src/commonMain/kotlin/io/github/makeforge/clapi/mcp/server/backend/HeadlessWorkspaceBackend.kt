@@ -265,6 +265,7 @@ class HeadlessWorkspaceBackend(
         item: OpenCollectionItem,
         slashPath: String,
         globalDoc: OpenCollectionDocument,
+        indexPath: String? = null,
     ): String {
         val extId = (item.extensions["id"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
         if (extId != null) {
@@ -273,6 +274,14 @@ class HeadlessWorkspaceBackend(
         }
         val clapiRequests = (globalDoc.extensions["clapi"] as? JsonObject)
             ?.get("requests") as? JsonObject
+        val fromIndexPath = indexPath?.let { p ->
+            (clapiRequests?.get(p) as? JsonObject)
+                ?.get("id")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+        }
+        if (fromIndexPath != null) {
+            stableItemIds[slashPath] = fromIndexPath
+            return fromIndexPath
+        }
         val fromDocMeta = clapiRequests?.get(item.info.name)?.jsonObject
             ?.get("id")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
         if (fromDocMeta != null) {
@@ -296,11 +305,146 @@ class HeadlessWorkspaceBackend(
         }
     }
 
+    private fun withUpdatedAuthClapiExtension(
+        item: OpenCollectionItem,
+        authInput: SanitizedAuthDto?,
+    ): OpenCollectionItem {
+        if (authInput == null) return item
+        val existingClapi = (item.extensions["clapi"] as? JsonObject)?.toMutableMap() ?: mutableMapOf()
+        val isJwt = authInput.type.trim().equals("jwt", ignoreCase = true)
+        if (isJwt) {
+            existingClapi["authType"] = JsonPrimitive("jwt")
+        } else {
+            existingClapi.remove("authType")
+        }
+        val newExt = item.extensions.toMutableMap()
+        if (existingClapi.isEmpty()) {
+            newExt.remove("clapi")
+        } else {
+            newExt["clapi"] = JsonObject(existingClapi)
+        }
+        return when (item) {
+            is FolderItem -> item.copy(extensions = newExt)
+            is HttpRequestItem -> item.copy(extensions = newExt)
+            is GrpcRequestItem -> item.copy(extensions = newExt)
+            is GraphQLRequestItem -> item.copy(extensions = newExt)
+            is WebSocketRequestItem -> item.copy(extensions = newExt)
+            is RabbitMqRequestItem -> item.copy(extensions = newExt)
+        }
+    }
+
+    private fun strippedClapiMetadataKeysFor(input: UpsertRequestInput): Set<String> = buildSet {
+        if (input.bodyType != null || input.bodyContent != null || input.formDataEntries != null || input.kind != null) {
+            add("bodyType")
+            add("bodyContents")
+        }
+        if (input.headers != null || input.grpc?.metadata != null || input.kind != null) {
+            add("headerEntries")
+        }
+        if (input.queryParams != null || input.kind != null) {
+            add("queryEntries")
+        }
+        if (input.auth != null || input.kind != null) {
+            add("authApiPlacement")
+            add("authType")
+        }
+        if (input.kind != null) {
+            add("kind")
+        }
+        if (input.grpc != null || input.kind != null) {
+            add("protoFilePath")
+            add("grpcMethod")
+            add("grpcMethodType")
+        }
+    }
+
+    /**
+     * Keeps `doc.extensions["clapi"]["requests"]` consistent with `doc.items` after MCP mutations:
+     * drops deleted entries, re-indexes positional paths so sibling shifts cannot steal metadata,
+     * and strips cached UI override fields (such as `bodyType`, `headerEntries`, `queryEntries`)
+     * for items whose canonical OpenCollection fields were updated by MCP.
+     */
+    private fun reconcileClapiRequestMetadata(
+        doc: OpenCollectionDocument,
+        strippedFieldsByItemId: Map<String, Set<String>> = emptyMap(),
+    ): OpenCollectionDocument {
+        val existingClapi = doc.extensions["clapi"] as? JsonObject ?: return doc
+        val existingRequests = existingClapi["requests"] as? JsonObject ?: return doc
+        if (existingRequests.isEmpty()) return doc
+
+        val metaById = linkedMapOf<String, JsonObject>()
+        for ((key, value) in existingRequests) {
+            val obj = value as? JsonObject ?: continue
+            val entryId = obj["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: key
+            if (entryId !in metaById) {
+                metaById[entryId] = obj
+            }
+        }
+
+        val newRequests = linkedMapOf<String, JsonObject>()
+
+        fun walk(items: List<OpenCollectionItem>, parentPath: String) {
+            items.forEachIndexed { idx, item ->
+                val indexPath = if (parentPath.isEmpty()) idx.toString() else "$parentPath/$idx"
+                val id = (item.extensions["id"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+                    ?: (existingRequests[indexPath] as? JsonObject)?.get("id")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                    ?: (existingRequests[item.info.name] as? JsonObject)?.get("id")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                val prevMeta = id?.let { metaById[it] }
+                if (id != null && prevMeta != null) {
+                    val stripKeys = strippedFieldsByItemId[id].orEmpty()
+                    val cleaned = prevMeta.toMutableMap()
+                    stripKeys.forEach { cleaned.remove(it) }
+                    cleaned["id"] = JsonPrimitive(id)
+                    cleaned["name"] = JsonPrimitive(item.info.name)
+                    val finalMeta = JsonObject(cleaned)
+                    newRequests[item.info.name] = finalMeta
+                    newRequests[id] = finalMeta
+                    if (indexPath.isNotEmpty()) {
+                        newRequests[indexPath] = finalMeta
+                    }
+                }
+                if (item is FolderItem) {
+                    walk(item.items, indexPath)
+                }
+            }
+        }
+
+        walk(doc.items, "")
+
+        val updatedClapi = existingClapi.toMutableMap()
+        if (newRequests.isEmpty()) {
+            updatedClapi.remove("requests")
+        } else {
+            updatedClapi["requests"] = JsonObject(newRequests)
+        }
+        val updatedExtensions = doc.extensions.toMutableMap()
+        if (updatedClapi.isEmpty()) {
+            updatedExtensions.remove("clapi")
+        } else {
+            updatedExtensions["clapi"] = JsonObject(updatedClapi)
+        }
+        return doc.copy(extensions = updatedExtensions)
+    }
+
+    private suspend fun saveMutatedGlobalDoc(
+        doc: OpenCollectionDocument,
+        strippedFieldsByItemId: Map<String, Set<String>> = emptyMap(),
+    ): OpenCollectionDocument {
+        val reconciled = reconcileClapiRequestMetadata(doc, strippedFieldsByItemId)
+        canonicalRepository.saveGlobalCollection(reconciled)
+        return reconciled
+    }
+
     private fun buildTreeFromDoc(doc: OpenCollectionDocument): List<WorkspaceTreeNodeDto> {
-        fun mapItem(item: OpenCollectionItem, parentSegments: List<String>, isTopLevelCollection: Boolean): WorkspaceTreeNodeDto {
+        fun mapItem(
+            item: OpenCollectionItem,
+            parentSegments: List<String>,
+            indexPath: String,
+            isTopLevelCollection: Boolean,
+        ): WorkspaceTreeNodeDto {
             val segments = parentSegments + item.info.name
             val slashPath = NodeLookupResolver.buildSlashPath(segments)
-            val id = resolveNodeId(item, slashPath, doc)
+            val id = resolveNodeId(item, slashPath, doc, indexPath)
             return when (item) {
                 is FolderItem -> WorkspaceTreeNodeDto(
                     id = id,
@@ -309,7 +453,9 @@ class HeadlessWorkspaceBackend(
                     method = null,
                     url = null,
                     slashPath = slashPath,
-                    children = item.items.map { child -> mapItem(child, segments, isTopLevelCollection = false) },
+                    children = item.items.mapIndexed { childIdx, child ->
+                        mapItem(child, segments, "$indexPath/$childIdx", isTopLevelCollection = false)
+                    },
                 )
                 is HttpRequestItem -> WorkspaceTreeNodeDto(
                     id = id,
@@ -354,8 +500,8 @@ class HeadlessWorkspaceBackend(
             }
         }
 
-        return doc.items.filterIsInstance<FolderItem>().map { col ->
-            mapItem(col, emptyList(), isTopLevelCollection = true)
+        return doc.items.filterIsInstance<FolderItem>().mapIndexed { colIdx, col ->
+            mapItem(col, emptyList(), colIdx.toString(), isTopLevelCollection = true)
         }
     }
 
@@ -445,8 +591,7 @@ class HeadlessWorkspaceBackend(
                     request = defaults,
                     extensions = ext,
                 )
-                val updatedDoc = doc.copy(items = doc.items + folder)
-                canonicalRepository.saveGlobalCollection(updatedDoc)
+                val updatedDoc = saveMutatedGlobalDoc(doc.copy(items = doc.items + folder))
                 val slashPath = NodeLookupResolver.buildSlashPath(listOf(uniqueName))
                 stableItemIds[slashPath] = newId
                 val treeNode = buildTreeFromDoc(updatedDoc).first { it.id == newId }
@@ -478,21 +623,21 @@ class HeadlessWorkspaceBackend(
                     protoFiles = input.protoFiles,
                     importPaths = input.importPaths,
                 )
-                val updatedFolder = existingFolder.copy(
-                    info = existingFolder.info.copy(
-                        name = newName,
-                        description = input.summary?.let { Description(content = it) } ?: existingFolder.info.description,
+                val updatedFolder = withUpdatedAuthClapiExtension(
+                    existingFolder.copy(
+                        info = existingFolder.info.copy(
+                            name = newName,
+                            description = input.summary?.let { Description(content = it) } ?: existingFolder.info.description,
+                        ),
+                        request = updatedDefaults,
+                        extensions = updatedExt,
                     ),
-                    request = updatedDefaults,
-                    extensions = updatedExt,
+                    input.auth,
+                ) as FolderItem
+                val updatedDoc = saveMutatedGlobalDoc(
+                    replaceItemById(doc, roots, node.id, updatedFolder),
+                    strippedFieldsByItemId = if (input.auth != null) mapOf(node.id to setOf("authType", "authApiPlacement")) else emptyMap(),
                 )
-                val updatedItems = doc.items.map { item ->
-                    if (item is FolderItem && resolveNodeId(item, NodeLookupResolver.buildSlashPath(listOf(item.info.name)), doc) == node.id) {
-                        updatedFolder
-                    } else item
-                }
-                val updatedDoc = doc.copy(items = updatedItems)
-                canonicalRepository.saveGlobalCollection(updatedDoc)
                 val newSlashPath = NodeLookupResolver.buildSlashPath(listOf(newName))
                 stableItemIds[newSlashPath] = node.id
                 val updatedTreeNode = buildTreeFromDoc(updatedDoc).first { it.id == node.id }
@@ -509,10 +654,8 @@ class HeadlessWorkspaceBackend(
         val doc = loadOrCreateGlobalDoc()
         val roots = buildTreeFromDoc(doc)
         val node = NodeLookupResolver.resolve(roots, idOrPath, setOf("collection"))
-        val updatedItems = doc.items.filterNot { item ->
-            item is FolderItem && resolveNodeId(item, NodeLookupResolver.buildSlashPath(listOf(item.info.name)), doc) == node.id
-        }
-        canonicalRepository.saveGlobalCollection(doc.copy(items = updatedItems))
+        val updatedDoc = removeItemById(doc, roots, node.id)
+        saveMutatedGlobalDoc(updatedDoc)
         DeleteResultDto(deleted = true, id = node.id, name = node.name, kind = "collection")
     }
 
@@ -542,8 +685,7 @@ class HeadlessWorkspaceBackend(
                     request = defaults,
                     extensions = mapOf("id" to JsonPrimitive(newId)),
                 )
-                val updatedDoc = insertItemIntoParent(doc, roots, parentNode.id, newFolder)
-                canonicalRepository.saveGlobalCollection(updatedDoc)
+                val updatedDoc = saveMutatedGlobalDoc(insertItemIntoParent(doc, roots, parentNode.id, newFolder))
                 val newSlashPath = "${parentNode.slashPath}/${NodeLookupResolver.escapeSegment(folderName)}"
                 stableItemIds[newSlashPath] = newId
                 val updatedRoots = buildTreeFromDoc(updatedDoc)
@@ -573,12 +715,15 @@ class HeadlessWorkspaceBackend(
                     testScript = input.testScript,
                 )
                 val newName = input.name?.trim()?.takeIf { it.isNotEmpty() } ?: existingFolder.info.name
-                val updatedFolder = withItemId(
-                    existingFolder.copy(
-                        info = existingFolder.info.copy(name = newName),
-                        request = updatedDefaults,
+                val updatedFolder = withUpdatedAuthClapiExtension(
+                    withItemId(
+                        existingFolder.copy(
+                            info = existingFolder.info.copy(name = newName),
+                            request = updatedDefaults,
+                        ),
+                        targetNode.id,
                     ),
-                    targetNode.id,
+                    input.auth,
                 ) as FolderItem
 
                 var updatedDoc = replaceItemById(doc, roots, targetNode.id, updatedFolder)
@@ -589,7 +734,10 @@ class HeadlessWorkspaceBackend(
                     val withoutRoots = buildTreeFromDoc(withoutOld)
                     updatedDoc = insertItemIntoParent(withoutOld, withoutRoots, newParent.id, updatedFolder)
                 }
-                canonicalRepository.saveGlobalCollection(updatedDoc)
+                updatedDoc = saveMutatedGlobalDoc(
+                    updatedDoc,
+                    strippedFieldsByItemId = if (input.auth != null) mapOf(targetNode.id to setOf("authType", "authApiPlacement")) else emptyMap(),
+                )
                 val updatedRoots = buildTreeFromDoc(updatedDoc)
                 val updatedNode = NodeLookupResolver.resolve(updatedRoots, targetNode.id, setOf("folder"))
                 val collectionId = findEnclosingCollectionId(updatedRoots, targetNode.id).orEmpty()
@@ -608,7 +756,7 @@ class HeadlessWorkspaceBackend(
         val roots = buildTreeFromDoc(doc)
         val targetNode = NodeLookupResolver.resolve(roots, idOrPath, setOf("folder"))
         val updatedDoc = removeItemById(doc, roots, targetNode.id)
-        canonicalRepository.saveGlobalCollection(updatedDoc)
+        saveMutatedGlobalDoc(updatedDoc)
         DeleteResultDto(deleted = true, id = targetNode.id, name = targetNode.name, kind = "folder")
     }
 
@@ -638,7 +786,10 @@ class HeadlessWorkspaceBackend(
         if (existingNode != null) {
             val existingItem = findItemById(doc, roots, existingNode.id)
                 ?: throw NodeNotFoundException(existingNode.id, "request")
-            val updatedItem = buildUpdatedRequestItem(existingItem, existingNode.id, input)
+            val updatedItem = withUpdatedAuthClapiExtension(
+                buildUpdatedRequestItem(existingItem, existingNode.id, input),
+                input.auth,
+            )
             var updatedDoc = replaceItemById(doc, roots, existingNode.id, updatedItem)
             if (!input.parentId.isNullOrBlank()) {
                 val midRoots = buildTreeFromDoc(updatedDoc)
@@ -647,7 +798,11 @@ class HeadlessWorkspaceBackend(
                 val withoutRoots = buildTreeFromDoc(withoutOld)
                 updatedDoc = insertItemIntoParent(withoutOld, withoutRoots, newParent.id, updatedItem)
             }
-            canonicalRepository.saveGlobalCollection(updatedDoc)
+            val stripKeys = strippedClapiMetadataKeysFor(input)
+            updatedDoc = saveMutatedGlobalDoc(
+                updatedDoc,
+                strippedFieldsByItemId = if (stripKeys.isNotEmpty()) mapOf(existingNode.id to stripKeys) else emptyMap(),
+            )
             val updatedRoots = buildTreeFromDoc(updatedDoc)
             val finalNode = NodeLookupResolver.resolve(updatedRoots, existingNode.id, requestKinds)
             val collectionId = findEnclosingCollectionId(updatedRoots, finalNode.id).orEmpty()
@@ -676,8 +831,7 @@ class HeadlessWorkspaceBackend(
 
             val newId = UUID.randomUUID().toString()
             val createdItem = buildNewRequestItem(newId, requestName, input)
-            val updatedDoc = insertItemIntoParent(doc, roots, parentNode.id, createdItem)
-            canonicalRepository.saveGlobalCollection(updatedDoc)
+            val updatedDoc = saveMutatedGlobalDoc(insertItemIntoParent(doc, roots, parentNode.id, createdItem))
             val newSlashPath = "${parentNode.slashPath}/${NodeLookupResolver.escapeSegment(requestName)}"
             stableItemIds[newSlashPath] = newId
             val updatedRoots = buildTreeFromDoc(updatedDoc)
@@ -696,7 +850,7 @@ class HeadlessWorkspaceBackend(
         val roots = buildTreeFromDoc(doc)
         val targetNode = NodeLookupResolver.resolve(roots, idOrPath, requestKinds)
         val updatedDoc = removeItemById(doc, roots, targetNode.id)
-        canonicalRepository.saveGlobalCollection(updatedDoc)
+        saveMutatedGlobalDoc(updatedDoc)
         snapshotCache.remove(targetNode.id)
         DeleteResultDto(deleted = true, id = targetNode.id, name = targetNode.name, kind = targetNode.kind)
     }
@@ -1208,7 +1362,7 @@ class HeadlessWorkspaceBackend(
                     request = existingDefaults.copy(variables = updatedVars)
                 )
                 val updatedDoc = replaceItemById(doc, roots, node.id, updatedFolder)
-                canonicalRepository.saveGlobalCollection(updatedDoc)
+                saveMutatedGlobalDoc(updatedDoc)
                 val entry = updatedVars.firstOrNull { it.name == key }
                 entry?.let { e -> SecretSanitizer.sanitizeVariable(e) { updatedSecrets[scopedSecretKey(scope, node.id, it)] } }
                     ?: SanitizedVariableDto(key = key, value = "", kind = kind, variableType = varType.value, enabled = false)
@@ -1277,11 +1431,12 @@ class HeadlessWorkspaceBackend(
 
         val importedEnvs = successResult.environments.map { it.environment }
         val mergedEnvs = mergeEnvironments(doc.config?.environments.orEmpty(), importedEnvs)
-        val updatedDoc = doc.copy(
-            config = (doc.config ?: CollectionConfig()).copy(environments = mergedEnvs),
-            items = doc.items + newFolder,
+        val updatedDoc = saveMutatedGlobalDoc(
+            doc.copy(
+                config = (doc.config ?: CollectionConfig()).copy(environments = mergedEnvs),
+                items = doc.items + newFolder,
+            )
         )
-        canonicalRepository.saveGlobalCollection(updatedDoc)
         val slashPath = NodeLookupResolver.buildSlashPath(listOf(uniqueName))
         stableItemIds[slashPath] = newId
         val treeNode = buildTreeFromDoc(updatedDoc).first { it.id == newId }
@@ -1384,7 +1539,7 @@ class HeadlessWorkspaceBackend(
                         request = pulledDoc.request,
                     )
                     val updatedDoc = replaceItemById(doc, roots, node.id, updatedFolder)
-                    canonicalRepository.saveGlobalCollection(updatedDoc)
+                    saveMutatedGlobalDoc(updatedDoc)
                 }
                 val st = gitRepositoryManager.checkStatus(repoDir)
                 GitSyncResultDto(
