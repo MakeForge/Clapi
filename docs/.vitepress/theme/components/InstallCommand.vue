@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { useLatestRelease } from '../composables/useLatestRelease';
 
-type InstallTarget = 'windows' | 'linux-deb' | 'linux-rpm' | 'macos' | 'linux-jar';
+type InstallTarget = 'windows' | 'linux-deb' | 'linux-rpm' | 'macos' | 'macos-dmg' | 'linux-jar';
 
 interface Token {
   text: string;
@@ -74,6 +74,21 @@ const spec = computed(() => {
       };
     }
     case 'macos': {
+      const tokens: Token[] = [
+        { text: 'brew', kind: 'cmd' },
+        { text: ' install', kind: 'arg' },
+        { text: ' --cask', kind: 'flag' },
+        { text: ' makeforge/tap/clapi', kind: 'arg' },
+      ];
+      return {
+        buttonOnly: false,
+        lang: 'bash',
+        asset: r.macosDmg,
+        tokens,
+        command: tokens.map((t) => t.text).join(''),
+      };
+    }
+    case 'macos-dmg': {
       const tokens: Token[] = [
         { text: 'curl', kind: 'cmd' },
         { text: ' -fSLO', kind: 'flag' },

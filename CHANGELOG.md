@@ -9,6 +9,7 @@ All notable changes to Clapi are documented here.
 
 ### New Features
 
+- **macOS Homebrew Tap Distribution**: Added the `MakeForge/homebrew-tap` Cask (`brew install --cask makeforge/tap/clapi`), automated cask version and SHA256 updates in `.github/workflows/release.yml` on tag releases, and updated macOS installation documentation.
 - **Request Execution History & MCP History Inspection**: Replaced the deduplicated MRU history list with a full chronological, date-grouped, filterable execution history (recording saved, unsaved/ad-hoc, test-suite, and MCP runs), added a per-request response history dropdown button directly adjacent to the response pane `...` overflow menu, introduced detached read-only **History Snapshot** tabs with **Restore to Request**, **Save as New Request**, **Re-send**, and **Delete** actions that never overwrite live edits, added configurable memory/disk/body retention bounds and live footprint stats in **Settings → Data** with lazy local persistence and zero-exfiltration secret redaction, and exposed read-only MCP history tools (`clapi_list_history`, `clapi_inspect_history`) and resources (`clapi://history`, `clapi://history/{executionId}`).
 
 ### Fixes

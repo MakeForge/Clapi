@@ -66,11 +66,17 @@ Download the native package matching your distribution from [GitHub Releases](ht
 
 ### macOS (Apple Silicon `arm64`)
 
-1. Download `Clapi-<version>-macos-arm64.dmg` from [GitHub Releases](https://github.com/MakeForge/Clapi/releases/latest).
-2. Open the `.dmg` file and drag **Clapi** into `/Applications`.
-3. Launch Clapi from Spotlight (`⌘ + Space`) or Finder.
+- **Homebrew (Recommended)**:
+  ```bash
+  brew install --cask makeforge/tap/clapi
+  ```
+  Upgrade later with `brew upgrade --cask clapi`.
+- **Manual `.dmg` Download**:
+  1. Download `Clapi-<version>-macos-arm64.dmg` from [GitHub Releases](https://github.com/MakeForge/Clapi/releases/latest).
+  2. Open the `.dmg` file and drag **Clapi** into `/Applications`.
+  3. Launch Clapi from Spotlight (`⌘ + Space`) or Finder.
 
-> **macOS First Launch Note:** If you see a warning that the app "cannot be opened because Apple cannot check it for malicious software", right-click the app → **Open** → **Open**, or go to **System Settings → Privacy & Security → Open Anyway**.
+> **macOS First Launch Note:** Clapi is not signed with a paid Apple Developer certificate, so macOS Gatekeeper will warn you on first launch. Run `xattr -dr com.apple.quarantine /Applications/Clapi.app`, or go to **System Settings → Privacy & Security → Open Anyway** after attempting to launch.
 
 For system requirements, standalone Fat JAR instructions (`Clapi-<version>-linux-x86_64.jar`, JDK 25+), and full setup details, see the [Installation Guide](https://makeforge.github.io/Clapi/guide/installation).
 

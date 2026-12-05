@@ -5,6 +5,8 @@ import { useLatestRelease } from '../composables/useLatestRelease';
 
 type DetectedOs = 'windows' | 'macos' | 'linux' | 'other';
 
+const HOMEBREW_INSTALL_COMMAND = 'brew install --cask makeforge/tap/clapi';
+
 interface DownloadOption {
   id: string;
   os: DetectedOs;
@@ -12,12 +14,16 @@ interface DownloadOption {
   detail: string;
   href: string;
   isDirect: boolean;
+  copyCommand?: string;
+  recommended?: boolean;
 }
 
 const detectedOs = ref<DetectedOs>('other');
 const menuOpen = ref(false);
+const copiedOptionId = ref<string | null>(null);
 const rootRef = ref<HTMLElement | null>(null);
 const { release, refresh } = useLatestRelease();
+let copyResetTimer: ReturnType<typeof setTimeout> | null = null;
 
 function detectClientOs(): DetectedOs {
   if (typeof navigator === 'undefined') return 'other';
@@ -55,14 +61,14 @@ const primaryConfig = computed(() => {
       isDirect: true,
     };
   }
-  if (detectedOs.value === 'macos' && r.resolvedFromApi) {
+  if (detectedOs.value === 'macos') {
     return {
       shortLabel: 'Download',
-      fullLabel: 'Download for macOS',
-      title: `Download ${r.macosDmg.name} (${r.tagName}, Apple Silicon)`,
-      href: r.macosDmg.url,
-      opensMenu: false,
-      isDirect: true,
+      fullLabel: 'Install for macOS',
+      title: 'Install via Homebrew (recommended) or download arm64 .dmg',
+      href: withBase('/guide/installation#macos-apple-silicon-arm64'),
+      opensMenu: true,
+      isDirect: false,
     };
   }
   if (detectedOs.value === 'linux') {
@@ -98,9 +104,19 @@ const allOptions = computed<DownloadOption[]>(() => {
       isDirect: direct,
     },
     {
-      id: 'macos',
+      id: 'macos-brew',
       os: 'macos',
-      label: 'macOS (Apple Silicon)',
+      label: 'macOS — Homebrew (Recommended)',
+      detail: HOMEBREW_INSTALL_COMMAND,
+      href: withBase('/guide/installation#macos-apple-silicon-arm64'),
+      isDirect: false,
+      copyCommand: HOMEBREW_INSTALL_COMMAND,
+      recommended: detectedOs.value === 'macos',
+    },
+    {
+      id: 'macos-dmg',
+      os: 'macos',
+      label: 'macOS — Disk Image (Apple Silicon)',
       detail: 'arm64 .dmg',
       href: direct ? r.macosDmg.url : r.releaseUrl,
       isDirect: direct,
@@ -157,6 +173,27 @@ function closeMenu() {
   menuOpen.value = false;
 }
 
+async function onOptionClick(opt: DownloadOption, event: MouseEvent) {
+  if (!opt.copyCommand) {
+    closeMenu();
+    return;
+  }
+  event.preventDefault();
+  try {
+    await navigator.clipboard.writeText(opt.copyCommand);
+    copiedOptionId.value = opt.id;
+    if (copyResetTimer) {
+      clearTimeout(copyResetTimer);
+    }
+    copyResetTimer = setTimeout(() => {
+      copiedOptionId.value = null;
+    }, 1800);
+  } catch {
+    closeMenu();
+    window.location.href = opt.href;
+  }
+}
+
 function onDocumentClick(event: MouseEvent) {
   if (!menuOpen.value || !rootRef.value) return;
   if (!rootRef.value.contains(event.target as Node)) {
@@ -180,6 +217,9 @@ onMounted(() => {
 onBeforeUnmount(() => {
   document.removeEventListener('click', onDocumentClick);
   document.removeEventListener('keydown', onDocumentKeydown);
+  if (copyResetTimer) {
+    clearTimeout(copyResetTimer);
+  }
 });
 </script>
 
@@ -239,16 +279,22 @@ onBeforeUnmount(() => {
         v-for="opt in allOptions"
         :key="opt.id"
         class="smart-download-item"
-        :class="{ recommended: false }"
+        :class="{ recommended: Boolean(opt.recommended) }"
         :href="opt.href"
         :download="opt.isDirect ? '' : undefined"
-        :target="!opt.isDirect ? '_blank' : undefined"
-        :rel="!opt.isDirect ? 'noopener noreferrer' : undefined"
+        :target="!opt.isDirect && !opt.copyCommand ? '_blank' : undefined"
+        :rel="!opt.isDirect && !opt.copyCommand ? 'noopener noreferrer' : undefined"
+        :title="opt.copyCommand ? `Click to copy: ${opt.copyCommand}` : undefined"
         role="menuitem"
-        @click="closeMenu"
+        @click="onOptionClick(opt, $event)"
       >
-        <span class="smart-download-item-label">{{ opt.label }}</span>
-        <span class="smart-download-item-detail">{{ opt.detail }}</span>
+        <span class="smart-download-item-row">
+          <span class="smart-download-item-label">{{ opt.label }}</span>
+          <span v-if="opt.copyCommand" class="smart-download-copy-badge" :class="{ copied: copiedOptionId === opt.id }">
+            {{ copiedOptionId === opt.id ? 'Copied!' : 'Copy' }}
+          </span>
+        </span>
+        <span class="smart-download-item-detail" :class="{ command: Boolean(opt.copyCommand) }">{{ opt.detail }}</span>
       </a>
 
       <div class="smart-download-divider" />
@@ -358,7 +404,7 @@ onBeforeUnmount(() => {
   position: absolute;
   top: calc(100% + 8px);
   left: 0;
-  min-width: 256px;
+  min-width: 296px;
   padding: 8px;
   border-radius: 12px;
   border: 1px solid var(--vp-c-divider);
@@ -408,6 +454,13 @@ onBeforeUnmount(() => {
   filter: brightness(0.97);
 }
 
+.smart-download-item-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .smart-download-item-label {
   font-size: 13px;
   font-weight: 600;
@@ -415,10 +468,31 @@ onBeforeUnmount(() => {
   line-height: 1.3;
 }
 
+.smart-download-copy-badge {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 9999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  background: var(--vp-c-default-soft);
+  color: var(--vp-c-text-2);
+}
+
+.smart-download-copy-badge.copied {
+  background: var(--vp-c-brand-1);
+  color: var(--vp-button-brand-text);
+}
+
 .smart-download-item-detail {
   font-size: 11.5px;
   color: var(--vp-c-text-2);
   line-height: 1.2;
+}
+
+.smart-download-item-detail.command {
+  font-family: var(--vp-font-family-mono);
+  font-size: 11px;
+  color: var(--vp-c-brand-1);
 }
 
 .smart-download-divider {

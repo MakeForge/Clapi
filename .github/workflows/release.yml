@@ -597,3 +597,124 @@ jobs:
             artifacts/*.deb
             artifacts/*.rpm
             artifacts/*.jar
+
+  # ─── Homebrew tap update (tag pushes only) ─────────────────────────────────
+  update-homebrew-tap:
+    name: Update Homebrew Tap
+    needs: [release]
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout Clapi
+        uses: actions/checkout@v4
+
+      - name: Read app version
+        id: version
+        shell: bash
+        run: |
+          VERSION=$(grep '^appVersion=' gradle.properties | cut -d'=' -f2 | tr -d '[:space:]')
+          if [[ -z "${VERSION}" ]]; then
+            echo "ERROR: appVersion not found in gradle.properties"
+            exit 1
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Validate Homebrew tap token
+        shell: bash
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          if [[ -z "${HOMEBREW_TAP_TOKEN}" ]]; then
+            echo "ERROR: Repository secret HOMEBREW_TAP_TOKEN is not set."
+            echo "Create a fine-grained PAT with Contents (Read and write) on MakeForge/homebrew-tap and add it as HOMEBREW_TAP_TOKEN."
+            exit 1
+          fi
+
+      - name: Download macOS artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: clapi-macos-${{ github.sha }}
+          path: macos-artifacts
+
+      - name: Compute macOS DMG SHA256
+        id: dmg
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          DMG="macos-artifacts/Clapi-${VERSION}-macos-arm64.dmg"
+          if [[ ! -s "${DMG}" ]]; then
+            echo "ERROR: Expected macOS DMG not found or empty at ${DMG}"
+            ls -la macos-artifacts || true
+            exit 1
+          fi
+          SHA256=$(sha256sum "${DMG}" | awk '{print $1}')
+          echo "sha256=${SHA256}" >> "$GITHUB_OUTPUT"
+          echo "Computed SHA256 for ${DMG}: ${SHA256}"
+
+      - name: Checkout MakeForge/homebrew-tap
+        uses: actions/checkout@v4
+        with:
+          repository: MakeForge/homebrew-tap
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          path: homebrew-tap
+
+      - name: Update Casks/clapi.rb
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          SHA256: ${{ steps.dmg.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          python3 - "${VERSION}" "${SHA256}" "homebrew-tap/Casks/clapi.rb" <<'PY'
+          import pathlib
+          import re
+          import sys
+
+          version, sha256, cask_path = sys.argv[1], sys.argv[2], pathlib.Path(sys.argv[3])
+          if not cask_path.is_file():
+              sys.exit(f"ERROR: Cask file not found at {cask_path}")
+
+          text = cask_path.read_text(encoding="utf-8")
+          text, version_hits = re.subn(
+              r'(?m)^(\s*version\s+)"[^"]+"$',
+              rf'\g<1>"{version}"',
+              text,
+              count=1,
+          )
+          text, sha_hits = re.subn(
+              r'(?m)^(\s*sha256\s+)"[^"]+"$',
+              rf'\g<1>"{sha256}"',
+              text,
+              count=1,
+          )
+          if version_hits != 1 or sha_hits != 1:
+              sys.exit(
+                  f"ERROR: Expected to update 1 version and 1 sha256 line in {cask_path} "
+                  f"(updated version={version_hits}, sha256={sha_hits})"
+              )
+
+          cask_path.write_text(text, encoding="utf-8")
+          PY
+          git -C homebrew-tap diff Casks/clapi.rb
+
+      - name: Commit and push Homebrew cask update
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          cd homebrew-tap
+          if git diff --quiet Casks/clapi.rb; then
+            echo "Casks/clapi.rb is already up to date for ${VERSION}; nothing to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks/clapi.rb
+          git commit -m "clapi ${VERSION}"
+          git push origin HEAD

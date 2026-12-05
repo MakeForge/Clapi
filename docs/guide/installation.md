@@ -31,12 +31,32 @@ Download and run the latest NSIS installer, then follow the setup wizard:
 
 ### macOS (Apple Silicon `arm64`)
 
-Download and open the latest `.dmg` from Terminal, then drag **Clapi** into `/Applications`:
+#### Homebrew (Recommended)
+
+Install Clapi from the official MakeForge Homebrew tap (or use the direct `.dmg` download link below):
 
 <InstallCommand target="macos" />
 
+Upgrade to new releases anytime with:
+
+```bash
+brew upgrade --cask clapi
+```
+
+#### Manual `.dmg` Download
+
+Download and open the latest `.dmg` from Terminal, then drag **Clapi** into `/Applications`:
+
+<InstallCommand target="macos-dmg" />
+
 ::: tip macOS First Launch Note
-If macOS reports that the app cannot be opened because Apple cannot check it for malicious software, right-click **Clapi** in `/Applications` → **Open** → **Open**, or allow it under **System Settings → Privacy & Security → Open Anyway**.
+Clapi is distributed without a paid Apple Developer certificate, so macOS Gatekeeper will warn you on first launch. To allow it, run:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/Clapi.app
+```
+
+Alternatively, attempt to launch Clapi once and allow it under **System Settings → Privacy & Security → Open Anyway**.
 :::
 
 ## Standalone Fat JAR (Linux `x86_64`)
