@@ -77,14 +77,14 @@ fun GitSyncDialog(
     useDialogWindow: Boolean = true,
 ) {
     val scope = rememberCoroutineScope()
-    val activeCol = state.activeGitCollectionNode
-    if (activeCol == null) {
+    val activeTarget = state.activeGitTarget
+    if (activeTarget == null) {
         onDismiss()
         return
     }
 
-    val remoteUrl = activeCol.gitRemoteUrl
-    val branch = activeCol.gitBranch
+    val remoteUrl = activeTarget.remoteUrl
+    val branch = activeTarget.branch
     val repoDir = state.gitRepositoryManager.getRepositoryDirectory(remoteUrl)
     val gitStatus = state.activeGitStatus
     val changes = gitStatus?.changes.orEmpty()
@@ -97,8 +97,8 @@ fun GitSyncDialog(
     var conflictWarning by remember { mutableStateOf<String?>(null) }
     var statusSuccessMessage by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(activeCol.id, remoteUrl) {
-        val refreshed = state.refreshGitStatusForCollection(activeCol)
+    LaunchedEffect(activeTarget.id, remoteUrl) {
+        val refreshed = state.refreshGitStatusForTarget(remoteUrl, branch)
         if (refreshed?.hasConflicts == true) {
             conflictWarning = "Merge conflict detected. Please resolve conflicts using an external Git client."
         }
@@ -120,7 +120,7 @@ fun GitSyncDialog(
                 val result = withContext(ioDispatcher) {
                     state.gitRepositoryManager.commit(repoDir, commitMessage.trim())
                 }
-                val refreshed = state.refreshGitStatusForCollection(activeCol)
+                val refreshed = state.refreshGitStatusForTarget(remoteUrl, branch)
                 if (result.isSuccess) {
                     commitMessage = ""
                     statusSuccessMessage = "Changes committed locally."
@@ -147,7 +147,7 @@ fun GitSyncDialog(
                 val result = withContext(ioDispatcher) {
                     state.gitRepositoryManager.push(repoDir, gitStatus?.branch ?: branch)
                 }
-                state.refreshGitStatusForCollection(activeCol)
+                state.refreshGitStatusForTarget(remoteUrl, branch)
                 if (result.isSuccess) {
                     statusSuccessMessage = "Pushed to origin/${gitStatus?.branch ?: branch}."
                     state.log("Git push succeeded to origin/${gitStatus?.branch ?: branch}", LogLevel.SUCCESS)
@@ -174,12 +174,13 @@ fun GitSyncDialog(
                 val result = withContext(ioDispatcher) {
                     state.gitRepositoryManager.pull(repoDir, gitStatus?.branch ?: branch)
                 }
-                val refreshed = state.refreshGitStatusForCollection(activeCol)
+                val refreshed = state.refreshGitStatusForTarget(remoteUrl, branch)
                 if (refreshed?.hasConflicts == true) {
                     conflictWarning = "Merge conflict detected. Please resolve conflicts using an external Git client."
                     state.log("Merge conflict detected during pull", LogLevel.WARNING)
                 } else if (result.isSuccess) {
                     WorkspaceRepository.reloadCollectionsFromGitRepository(state, remoteUrl)
+                    WorkspaceRepository.reloadMockServersFromGitRepository(state, remoteUrl)
                     statusSuccessMessage = "Pulled latest changes from origin/${gitStatus?.branch ?: branch}."
                     state.log("Git pull succeeded from origin/${gitStatus?.branch ?: branch}", LogLevel.SUCCESS)
                 } else {
@@ -187,7 +188,7 @@ fun GitSyncDialog(
                     state.log("Git pull failed: $errorMessage", LogLevel.ERROR)
                 }
             } catch (e: GitConflictException) {
-                state.refreshGitStatusForCollection(activeCol)
+                state.refreshGitStatusForTarget(remoteUrl, branch)
                 conflictWarning = "Merge conflict detected. Please resolve conflicts using an external Git client."
                 state.log("Merge conflict detected during pull: ${e.message}", LogLevel.WARNING)
             } catch (e: Exception) {

@@ -12,6 +12,7 @@ kotlin {
             implementation(project(":core-network"))
             implementation(project(":core-storage"))
             implementation(project(":core-scripting"))
+            implementation(project(":mock-server"))
             implementation(libs.coroutines.core)
             implementation(libs.serialization.json)
             implementation(libs.kotlinx.datetime)

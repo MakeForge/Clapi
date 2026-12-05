@@ -1,0 +1,237 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://makeforge.github.io/Clapi/schemas/clapi-mock-v1.0.0.json",
+  "title": "Clapi Mock Server Definition v1.0.0",
+  "description": "Portable, Git-syncable definition for a Clapi local HTTP mock server.",
+  "type": "object",
+  "required": ["clapiMock", "info"],
+  "additionalProperties": false,
+  "properties": {
+    "clapiMock": {
+      "type": "string",
+      "const": "1.0.0",
+      "description": "Schema version. Must be '1.0.0'."
+    },
+    "protocol": {
+      "type": "string",
+      "enum": ["http"],
+      "default": "http",
+      "description": "Mock server protocol. Currently 'http' (GraphQL and gRPC reserved for future versions)."
+    },
+    "info": {
+      "$ref": "#/$defs/MockServerInfo"
+    },
+    "server": {
+      "$ref": "#/$defs/MockServerConfig"
+    },
+    "variables": {
+      "type": "array",
+      "description": "Non-secret mock-server-scoped variables usable in {{var}} templates.",
+      "items": {
+        "$ref": "#/$defs/MockVariable"
+      }
+    },
+    "routes": {
+      "type": "array",
+      "description": "HTTP mock routes served by this mock server.",
+      "items": {
+        "$ref": "#/$defs/HttpMockRoute"
+      }
+    },
+    "extensions": {
+      "type": "object",
+      "description": "Free-form object for optional custom metadata."
+    }
+  },
+  "$defs": {
+    "MockServerInfo": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Display name of the mock server."
+        },
+        "description": {
+          "type": "string",
+          "description": "Optional summary describing what this mock server simulates."
+        }
+      }
+    },
+    "MockServerConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "host": {
+          "type": "string",
+          "default": "127.0.0.1",
+          "minLength": 1,
+          "description": "Bind address. Defaults to '127.0.0.1' (loopback). MCP control tools strictly enforce '127.0.0.1'."
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "default": 0,
+          "description": "Preferred TCP port (0 assigns an available ephemeral port automatically)."
+        },
+        "basePath": {
+          "type": "string",
+          "pattern": "^(|/([^/]+(/[^/]+)*))$",
+          "default": "",
+          "description": "Optional path prefix prepended to all routes (e.g. '/api/v1'). Must start with '/' and omit trailing '/'."
+        },
+        "cors": {
+          "$ref": "#/$defs/MockCorsConfig"
+        },
+        "environment": {
+          "type": "string",
+          "description": "Optional Clapi environment name to bind for non-secret variable resolution."
+        }
+      }
+    },
+    "MockCorsConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable automatic CORS headers and OPTIONS preflight handling."
+        },
+        "allowOrigin": {
+          "type": "string",
+          "default": "*"
+        },
+        "allowMethods": {
+          "type": "string",
+          "default": "GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS, QUERY"
+        },
+        "allowHeaders": {
+          "type": "string",
+          "default": "*"
+        },
+        "exposeHeaders": {
+          "type": "string"
+        },
+        "maxAgeSeconds": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 600
+        }
+      }
+    },
+    "MockVariable": {
+      "type": "object",
+      "required": ["name", "value"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]*$",
+          "description": "Variable name referenced as {{name}}."
+        },
+        "value": {
+          "type": "string",
+          "description": "Non-secret string value."
+        },
+        "disabled": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "MockHeader": {
+      "type": "object",
+      "required": ["name", "value"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "value": {
+          "type": "string"
+        },
+        "disabled": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "HttpMockRoute": {
+      "type": "object",
+      "required": ["method", "path", "response"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Optional stable identifier for granular route patching and traffic attribution."
+        },
+        "name": {
+          "type": "string",
+          "description": "Optional human-readable route label."
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": true
+        },
+        "method": {
+          "type": "string",
+          "enum": ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "QUERY"]
+        },
+        "path": {
+          "type": "string",
+          "pattern": "^/.*",
+          "description": "Route path starting with '/'. Supports :param, {param}, and trailing '*' wildcard."
+        },
+        "delayMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 300000,
+          "default": 0,
+          "description": "Optional artificial response latency in milliseconds."
+        },
+        "response": {
+          "$ref": "#/$defs/HttpMockResponse"
+        }
+      }
+    },
+    "HttpMockResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 599,
+          "default": 200
+        },
+        "statusText": {
+          "type": "string",
+          "description": "Optional custom HTTP reason phrase."
+        },
+        "mimeType": {
+          "type": "string",
+          "default": "application/json",
+          "description": "Response Content-Type (overridden if an explicit Content-Type header is configured)."
+        },
+        "headers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MockHeader"
+          }
+        },
+        "body": {
+          "type": "string",
+          "default": "",
+          "description": "Static or template-interpolated response body."
+        }
+      }
+    }
+  }
+}

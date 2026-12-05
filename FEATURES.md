@@ -10,7 +10,8 @@ Clapi is a desktop-first API testing and development tool built with Kotlin and 
 Clapi provides an end-to-end API workspace supporting:
 
 - **Multi-Protocol Execution**: HTTP/1.1, HTTP/2, Server-Sent Events (SSE), NDJSON, GraphQL, WebSocket streaming, and gRPC unary calls.
-- **Model Context Protocol (MCP)**: Native MCP client for Streamable HTTP, legacy HTTP+SSE, and desktop stdio with tool execution, resource reading/subscriptions, prompts, and JSON-RPC traffic inspection.
+- **Model Context Protocol (MCP)**: Native MCP client for Streamable HTTP, legacy HTTP+SSE, and desktop stdio with tool execution, resource reading/subscriptions, prompts, and JSON-RPC traffic inspection, plus an embedded & headless CLI MCP Server for AI coding assistants.
+- **Local HTTP Mock Servers**: Standalone, YAML-first (`clapiMock: "1.0.0"`) embedded Ktor HTTP mock servers with zero-restart live hot-reload, `:param`/`{param}`/`*` specificity routing, `req.*` introspection & built-in Faker templates, zero-secret-exfiltration isolation, real-time traffic inspection, Git sync (`mock.clapi.yaml`) alongside collections, and full MCP automation.
 - **Git-Backed Collection Synchronization**: Direct repository synchronization (commit, push, pull, branch tracking) using system Git credentials.
 - **Multi-Cloud Secret Managers**: External secret resolution with AWS Secrets Manager, Azure Key Vault, Google Cloud Secret Manager (GCP), Keeper Security Cloud, KeePassXC, and HashiCorp Vault.
 - **Environment Inheritance & Styling**: Base/sub-environment hierarchy with variable overrides, quick-add inline rows, and custom visual color-coding.

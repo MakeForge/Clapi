@@ -90,6 +90,17 @@ export default defineConfig({
         activeMatch: '/organization/'
       },
       {
+        text: 'Mock Servers',
+        items: [
+          { text: 'Overview & Quickstart', link: '/mock-servers/' },
+          { text: 'YAML Schema Reference', link: '/mock-servers/yaml-reference' },
+          { text: 'Dynamic Responses & Faker', link: '/mock-servers/dynamic-responses' },
+          { text: 'Storage & Git Sync', link: '/mock-servers/git-sync' },
+          { text: 'MCP Automation', link: '/mock-servers/mcp-automation' }
+        ],
+        activeMatch: '/mock-servers/'
+      },
+      {
         text: 'Automation',
         items: [
           { text: 'V8 Scripting Engine', link: '/automation/engine-architecture' },
@@ -238,6 +249,18 @@ export default defineConfig({
             { text: 'Git Sync Collaboration', link: '/organization/collaboration/git-sync-overview' },
             { text: 'In-App Git Operations', link: '/organization/collaboration/git-operations' },
             { text: 'Team Workflows & PRs', link: '/organization/collaboration/team-workflows' }
+          ]
+        }
+      ],
+      '/mock-servers/': [
+        {
+          text: 'HTTP Mock Servers',
+          items: [
+            { text: 'Overview & Quickstart', link: '/mock-servers/' },
+            { text: 'YAML Schema Reference', link: '/mock-servers/yaml-reference' },
+            { text: 'Dynamic Responses & Faker', link: '/mock-servers/dynamic-responses' },
+            { text: 'Storage & Git Sync', link: '/mock-servers/git-sync' },
+            { text: 'MCP Automation', link: '/mock-servers/mcp-automation' }
           ]
         }
       ],

@@ -273,6 +273,16 @@ object Strings {
     val historySnapshotRestore: String @Composable @ReadOnlyComposable get() = t("history_snapshot_restore")
     val historySnapshotSaveNew: String @Composable @ReadOnlyComposable get() = t("history_snapshot_save_new")
     val historySnapshotResend: String @Composable @ReadOnlyComposable get() = t("history_snapshot_resend")
+    val mockServers: String @Composable @ReadOnlyComposable get() = t("mock_servers")
+    val mockNewServer: String @Composable @ReadOnlyComposable get() = t("mock_new_server")
+    val mockStart: String @Composable @ReadOnlyComposable get() = t("mock_start")
+    val mockStop: String @Composable @ReadOnlyComposable get() = t("mock_stop")
+    val mockApplySave: String @Composable @ReadOnlyComposable get() = t("mock_apply_save")
+    val mockCopyUrl: String @Composable @ReadOnlyComposable get() = t("mock_copy_url")
+    val mockTrafficTitle: String @Composable @ReadOnlyComposable get() = t("mock_traffic_title")
+    val mockTrafficClear: String @Composable @ReadOnlyComposable get() = t("mock_traffic_clear")
+    val mockTrafficUnmatched: String @Composable @ReadOnlyComposable get() = t("mock_traffic_unmatched")
+    val mockStorageTitle: String @Composable @ReadOnlyComposable get() = t("mock_storage_title")
 
     @Composable
     @ReadOnlyComposable

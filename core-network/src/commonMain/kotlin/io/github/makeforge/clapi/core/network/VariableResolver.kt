@@ -33,7 +33,7 @@ object VariableResolver {
         RandomIntDynamicVariable,
         RandomIntRangeDynamicVariable,
         GuidDynamicVariable,
-    )
+    ) + FakerDynamicVariables.all
 
     val defaultDynamicEngine: DynamicVariableEngine = ClapiDynamicVariableEngine()
 

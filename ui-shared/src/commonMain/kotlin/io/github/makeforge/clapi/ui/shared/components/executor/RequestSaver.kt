@@ -17,6 +17,11 @@ fun saveRequest(
     tab: RequestTabState,
     onSaved: (() -> Unit)? = null,
 ) {
+    if (tab.isMockServerTab) {
+        tab.mockServerSaveAction?.invoke()
+        onSaved?.invoke()
+        return
+    }
     tab.syncSystemHeaders()
     scope.launch {
         try {

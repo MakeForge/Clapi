@@ -24,6 +24,7 @@ include(
     ":core-network",
     ":core-storage",
     ":core-scripting",
+    ":mock-server",
     ":mcp-server",
     ":qa-tests",
     ":ui-shared",

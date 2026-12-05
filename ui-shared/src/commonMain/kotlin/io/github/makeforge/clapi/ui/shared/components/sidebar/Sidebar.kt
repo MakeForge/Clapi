@@ -30,11 +30,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import io.github.makeforge.clapi.core.model.mockserver.StoredMockServerRecord
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -202,6 +204,10 @@ fun Sidebar(
     var renameEnvironmentValue by remember { mutableStateOf("") }
     var showCreateEnvironmentDialog by remember { mutableStateOf(false) }
     var createEnvironmentValue by remember { mutableStateOf("") }
+    var renameMockTarget by remember { mutableStateOf<StoredMockServerRecord?>(null) }
+    var renameMockValue by remember { mutableStateOf("") }
+    val mockRecords by state.mockServerManager.records.collectAsState()
+    val mockRuntimeStates by state.mockServerManager.runtimeStates.collectAsState()
 
     // Remove stale rows from previous composition states (collapsed/filter changes)
     // so drag target resolution only considers currently rendered hit areas.
@@ -532,6 +538,18 @@ fun Sidebar(
                 },
             )
 
+                sidebarMockServersSection(
+                    state = state,
+                    records = mockRecords,
+                    runtimeStates = mockRuntimeStates,
+                    scope = scope,
+                    persistWorkspaceAsync = ::persistWorkspaceAsync,
+                    onRenameMockServer = { target ->
+                        renameMockTarget = target
+                        renameMockValue = target.displayName
+                    },
+                )
+
                 sidebarEnvironmentsSection(
                     state = state,
                     scope = scope,
@@ -745,6 +763,41 @@ fun Sidebar(
                 }
                 showCreateEnvironmentDialog = false
                 createEnvironmentValue = ""
+            },
+        )
+    }
+
+    if (renameMockTarget != null) {
+        RenameItemDialog(
+            title = Strings.t("mock_rename_title"),
+            value = renameMockValue,
+            onValueChange = { renameMockValue = it },
+            onDismiss = {
+                renameMockTarget = null
+                renameMockValue = ""
+            },
+            onConfirm = {
+                val target = renameMockTarget ?: return@RenameItemDialog
+                val trimmed = renameMockValue.trim()
+                if (trimmed.isNotEmpty() && trimmed != target.displayName) {
+                    scope.launch(ioDispatcher) {
+                        runCatching {
+                            state.mockServerManager.rename(target.id, trimmed)
+                        }.onSuccess { result ->
+                            withContext(Dispatchers.Main) {
+                                state.syncMockServerTabNames(target.id, result.record.displayName)
+                                state.log("Renamed mock server to '${result.record.displayName}'", LogLevel.SUCCESS)
+                                persistWorkspaceAsync()
+                            }
+                        }.onFailure { err ->
+                            withContext(Dispatchers.Main) {
+                                state.showError("Rename failed", err.message ?: "Cannot rename mock server")
+                            }
+                        }
+                    }
+                }
+                renameMockTarget = null
+                renameMockValue = ""
             },
         )
     }

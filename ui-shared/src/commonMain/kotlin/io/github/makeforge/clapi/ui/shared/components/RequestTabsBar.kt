@@ -468,7 +468,20 @@ private fun RequestTabChip(
                     modifier = Modifier.size(13.dp),
                 )
             }
-            if (tab.kind == RequestKind.MCP) {
+            if (tab.isMockServerTab) {
+                Text(
+                    text = "MOCK",
+                    color = ClapiColors.BadgeHttp,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = CodeFontFamily,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(ClapiColors.BadgeHttp.copy(alpha = 0.14f))
+                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                        .testTag("tab-mock-badge-${tab.id}"),
+                )
+            } else if (tab.kind == RequestKind.MCP) {
                 McpMethodBadge(compact = true, modifier = Modifier.testTag("tab-mcp-badge-${tab.id}"))
             } else if (tab.kind == RequestKind.GRPC) {
                 GrpcBadge(compact = true, modifier = Modifier.testTag("tab-grpc-badge-${tab.id}"))

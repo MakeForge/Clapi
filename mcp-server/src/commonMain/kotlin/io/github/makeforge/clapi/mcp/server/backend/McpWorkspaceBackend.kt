@@ -686,6 +686,163 @@ data class HistoryInspectResultDto(
     val response: HistoryResponseSnapshotDto? = null,
 )
 
+// ── Mock Server DTOs ─────────────────────────────────────────────────────
+
+@Serializable
+data class MockValidationIssueDto(
+    val path: String = "$",
+    val message: String,
+    val line: Int? = null,
+    val column: Int? = null,
+    val severity: String = "ERROR",
+    val keyword: String? = null,
+)
+
+@Serializable
+data class MockServerSummaryDto(
+    val id: String,
+    val name: String,
+    val description: String? = null,
+    val protocol: String = "http",
+    val status: String = "STOPPED",
+    val boundHost: String? = null,
+    val boundPort: Int? = null,
+    val endpointUrl: String? = null,
+    val routeCount: Int = 0,
+    val enabledRouteCount: Int = 0,
+    val storageType: String = "local",
+    val lastError: String? = null,
+    val hasUnappliedInvalidEdits: Boolean = false,
+)
+
+@Serializable
+data class MockServerDetailDto(
+    val server: MockServerSummaryDto,
+    val rawYaml: String,
+    val revision: Long = 1L,
+    val validationIssues: List<MockValidationIssueDto> = emptyList(),
+)
+
+@Serializable
+data class MockSchemaResourceDto(
+    val schemaVersion: String = "1.0.0",
+    val jsonSchema: String,
+    val templateSyntax: String,
+    val exampleYaml: String,
+)
+
+@Serializable
+data class UpsertMockServerInput(
+    val yaml: String,
+    val mockId: String? = null,
+    val validateOnly: Boolean = false,
+    val overwriteByName: Boolean = false,
+)
+
+@Serializable
+data class UpsertMockServerResultDto(
+    val valid: Boolean,
+    val hotReloaded: Boolean = false,
+    val server: MockServerSummaryDto? = null,
+    val issues: List<MockValidationIssueDto> = emptyList(),
+)
+
+@Serializable
+data class PatchMockRouteHeaderDto(
+    val name: String,
+    val value: String = "",
+    val disabled: Boolean = false,
+)
+
+@Serializable
+data class PatchMockRouteResponseDto(
+    val status: Int = 200,
+    val statusText: String? = null,
+    val mimeType: String = "application/json",
+    val headers: List<PatchMockRouteHeaderDto> = emptyList(),
+    val body: String = "",
+)
+
+@Serializable
+data class PatchMockRoutePayloadDto(
+    val id: String? = null,
+    val name: String? = null,
+    val enabled: Boolean = true,
+    val method: String = "GET",
+    val path: String = "/",
+    val delayMs: Long = 0L,
+    val response: PatchMockRouteResponseDto = PatchMockRouteResponseDto(),
+)
+
+@Serializable
+data class PatchMockRouteInput(
+    val mockId: String,
+    val action: String,
+    val routeId: String? = null,
+    val route: PatchMockRoutePayloadDto? = null,
+    val method: String? = null,
+    val path: String? = null,
+)
+
+@Serializable
+data class ControlMockServerInput(
+    val mockId: String,
+    val action: String,
+    val port: Int? = null,
+)
+
+@Serializable
+data class ControlMockServerResultDto(
+    val server: MockServerSummaryDto,
+    val endpointUrl: String? = null,
+)
+
+@Serializable
+data class GetMockTrafficInput(
+    val mockId: String,
+    val limit: Int = 25,
+    val method: String? = null,
+    val statusCode: Int? = null,
+    val unmatchedOnly: Boolean = false,
+    val maxBodyLength: Int = DEFAULT_MAX_BODY_LENGTH,
+)
+
+@Serializable
+data class SanitizedMockTrafficEntryDto(
+    val id: String,
+    val timestampEpochMs: Long,
+    val clientAddress: String,
+    val method: String,
+    val path: String,
+    val queryString: String = "",
+    val requestHeaders: List<SanitizedKeyValueDto> = emptyList(),
+    val requestBodyPreview: String = "",
+    val requestBodyTruncated: Boolean = false,
+    val isMatched: Boolean = false,
+    val matchedRouteId: String? = null,
+    val matchedRoutePattern: String? = null,
+    val responseStatus: Int,
+    val responseHeaders: List<SanitizedKeyValueDto> = emptyList(),
+    val responseBodyPreview: String = "",
+    val responseBodyTruncated: Boolean = false,
+    val durationMs: Long = 0L,
+    val warnings: List<String> = emptyList(),
+)
+
+@Serializable
+data class MockTrafficListDto(
+    val mockId: String,
+    val totalBuffered: Int,
+    val returnedCount: Int,
+    val entries: List<SanitizedMockTrafficEntryDto> = emptyList(),
+)
+
+@Serializable
+data class ClearMockTrafficResultDto(
+    val mockId: String,
+    val clearedCount: Int,
+)
+
 // ── Backend Interface ────────────────────────────────────────────────────
 
 interface McpWorkspaceBackend {
@@ -727,4 +884,32 @@ interface McpWorkspaceBackend {
 
     suspend fun listHistory(input: ListHistoryInput = ListHistoryInput()): HistoryListResultDto
     suspend fun inspectHistory(input: InspectHistoryInput): HistoryInspectResultDto
+
+    // ── Mock Server Operations (default stubs keep non-mock backends compiling until overridden) ──
+    suspend fun getMockSchema(): MockSchemaResourceDto =
+        throw UnsupportedOperationException("Mock server operations are not configured on this backend")
+
+    suspend fun listMockServers(runningOnly: Boolean = false, query: String? = null): List<MockServerSummaryDto> =
+        throw UnsupportedOperationException("Mock server operations are not configured on this backend")
+
+    suspend fun getMockServer(idOrName: String): MockServerDetailDto =
+        throw UnsupportedOperationException("Mock server operations are not configured on this backend")
+
+    suspend fun upsertMockServer(input: UpsertMockServerInput): UpsertMockServerResultDto =
+        throw UnsupportedOperationException("Mock server operations are not configured on this backend")
+
+    suspend fun patchMockRoute(input: PatchMockRouteInput): UpsertMockServerResultDto =
+        throw UnsupportedOperationException("Mock server operations are not configured on this backend")
+
+    suspend fun controlMockServer(input: ControlMockServerInput): ControlMockServerResultDto =
+        throw UnsupportedOperationException("Mock server operations are not configured on this backend")
+
+    suspend fun deleteMockServer(idOrName: String, confirm: Boolean): DeleteResultDto =
+        throw UnsupportedOperationException("Mock server operations are not configured on this backend")
+
+    suspend fun getMockTraffic(input: GetMockTrafficInput): MockTrafficListDto =
+        throw UnsupportedOperationException("Mock server operations are not configured on this backend")
+
+    suspend fun clearMockTraffic(idOrName: String): ClearMockTrafficResultDto =
+        throw UnsupportedOperationException("Mock server operations are not configured on this backend")
 }

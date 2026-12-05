@@ -30,6 +30,7 @@ import io.github.makeforge.clapi.mcp.server.resources.McpResourceRegistry
 import io.github.makeforge.clapi.mcp.server.tools.EnvironmentTools
 import io.github.makeforge.clapi.mcp.server.tools.ExecutionTools
 import io.github.makeforge.clapi.mcp.server.tools.HistoryTools
+import io.github.makeforge.clapi.mcp.server.tools.MockServerTools
 import io.github.makeforge.clapi.mcp.server.tools.RequestTools
 import io.github.makeforge.clapi.mcp.server.tools.SyncImportExportTools
 import io.github.makeforge.clapi.mcp.server.tools.WorkspaceTools
@@ -107,6 +108,7 @@ class ClapiMcpServer(
             ExecutionTools.tools +
             HistoryTools.tools +
             SyncImportExportTools.tools +
+            MockServerTools.tools +
             extraToolProviders.flatMap { it.tools }
 
     /**
@@ -243,6 +245,7 @@ class ClapiMcpServer(
                 ?: ExecutionTools.handleToolCall(toolName, args, backend)
                 ?: HistoryTools.handleToolCall(toolName, args, backend)
                 ?: SyncImportExportTools.handleToolCall(toolName, args, backend)
+                ?: MockServerTools.handleToolCall(toolName, args, backend)
                 ?: extraToolProviders.firstNotNullOfOrNull { it.handleToolCall(toolName, args, backend) }
                 ?: return encodeError(id, JsonRpcErrorCodes.INVALID_PARAMS, "Unknown tool: $toolName")
         } catch (e: Exception) {

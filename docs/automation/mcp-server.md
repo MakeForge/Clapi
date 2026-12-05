@@ -71,6 +71,10 @@ If a slash path matches multiple items with the same name, Clapi returns a disam
 | `clapi://responses/{requestId}/latest` | Latest cached execution response snapshot (sanitized headers, budgeted body preview, timing metrics, and test assertion results). |
 | `clapi://history` | Newest-first summary list of the 25 most recent sanitized request executions across UI, test suite, and MCP runs. |
 | `clapi://history/{executionId}` | Full sanitized sent-request and budgeted response snapshot for a specific historical `executionId`. |
+| `clapi://mocks` | Summary list of all local HTTP mock servers (`id`, `name`, `status`, `endpointUrl`, `routeCount`, `storageType`). |
+| `clapi://mocks/schema` | Complete `clapiMock: "1.0.0"` Draft-07 JSON Schema, template syntax cheat sheet, and starter YAML example. |
+| `clapi://mocks/{mockId}` | Full mock server YAML definition, revision, runtime state, and validation diagnostics (by UUID or name). |
+| `clapi://mocks/{mockId}/traffic` | Recent sanitized incoming HTTP traffic entries recorded by the mock server. |
 | `clapi://logs/console` | Recent sanitized pre-request and post-request script console output and execution diagnostics. |
 
 ## 4. Available MCP Tools
@@ -107,11 +111,24 @@ If a slash path matches multiple items with the same name, Clapi returns a disam
 - **`clapi_export_collection`**: Export a collection to sanitized `opencollection-yaml`, `opencollection-json`, `openapi-yaml`, or `openapi-json`.
 - **`clapi_git_sync`**: Execute `status`, `commit`, `pull`, or `push` on a Git-backed collection.
 
+### Local HTTP Mock Servers
+See the dedicated [Mock Servers MCP Automation Guide](/mock-servers/mcp-automation) for walkthroughs and security rules:
+- **`clapi_list_mock_servers`**: List mock servers with optional `runningOnly` and `query` filters.
+- **`clapi_get_mock_server`**: Retrieve full `rawYaml`, runtime status, and validation issues for a mock server.
+- **`clapi_upsert_mock_server`**: Validate (`validateOnly: true`), create, or update a mock server from YAML with automatic live hot-reload.
+- **`clapi_patch_mock_route`**: Granularly `upsert` or `delete` a single route by `routeId` or `method` + `path` with live hot-reload.
+- **`clapi_control_mock_server`**: `start`, `stop`, or `restart` a mock server (strictly bound to `127.0.0.1`).
+- **`clapi_delete_mock_server`**: Delete a mock server (`confirm: true` required).
+- **`clapi_get_mock_traffic`**: Inspect sanitized incoming HTTP traffic (`unmatchedOnly`, `method`, `pathContains`, `limit`, `includeBodies`).
+- **`clapi_clear_mock_traffic`**: Clear a mock server's in-memory traffic buffer.
+
 ## 5. Built-In MCP Prompts
 
 - **`debug_api_failure(requestId)`**: Assembles sanitized request config, latest execution snapshot, failed assertions, and console logs to diagnose API failures.
 - **`generate_api_tests(requestId)`**: Inspects request and latest response structure to author `clapi.test` and `clapi.expect` post-request assertions.
 - **`curl_to_clapi_request(curlCommand, targetCollection, targetFolder?)`**: Guides conversion of a raw cURL command into a structured Clapi request while extracting hardcoded credentials into write-only secret variables.
+- **`create_mock_from_collection(collectionId, mockName?)`**: Synthesizes a schema-valid `clapiMock: "1.0.0"` HTTP mock server from an existing Clapi Collection.
+- **`mock_unmatched_traffic(mockId)`**: Inspects recorded 404 unmatched traffic on a running mock server and patches missing routes live.
 
 ## 6. Zero-Exfiltration Security Model
 

@@ -35,20 +35,20 @@ fun SidebarGitStatusIndicator(
     state: AppState,
     modifier: Modifier = Modifier,
 ) {
-    val gitCollection = state.activeGitCollectionNode ?: return
+    val gitTarget = state.activeGitTarget ?: return
     val gitStatus = state.activeGitStatus
-    val branchName = gitStatus?.branch?.ifBlank { gitCollection.gitBranch } ?: gitCollection.gitBranch
+    val branchName = gitStatus?.branch?.ifBlank { gitTarget.branch } ?: gitTarget.branch
     val isDirty = gitStatus != null && (!gitStatus.isClean || gitStatus.hasConflicts)
 
     LaunchedEffect(
-        gitCollection.id,
-        gitCollection.gitRemoteUrl,
-        gitCollection.gitBranch,
+        gitTarget.id,
+        gitTarget.remoteUrl,
+        gitTarget.branch,
         state.activeTabIndex,
         state.selectedCollectionId,
         state.selectedRequestId,
     ) {
-        state.refreshGitStatusForCollection(gitCollection)
+        state.refreshGitStatusForTarget(gitTarget.remoteUrl, gitTarget.branch)
     }
 
     Row(

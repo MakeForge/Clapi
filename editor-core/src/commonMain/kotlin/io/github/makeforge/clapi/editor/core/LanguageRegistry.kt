@@ -9,6 +9,7 @@ object LanguageRegistry {
         LanguageMode.HTML to HtmlMode,
         LanguageMode.JAVASCRIPT to JavaScriptMode,
         LanguageMode.GRAPHQL to GraphQLMode,
+        LanguageMode.YAML to YamlMode,
     )
 
     @kotlin.concurrent.Volatile

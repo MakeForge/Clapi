@@ -46,9 +46,12 @@ class GitRepositoryManager(
         return "${prefix}_$hash"
     }
 
-    fun sanitizeCollectionName(name: String): String {
+    fun sanitizeCollectionName(name: String): String =
+        sanitizeResourceName(name, defaultName = "collection")
+
+    fun sanitizeResourceName(name: String, defaultName: String = "resource"): String {
         val slug = name.trim().replace(Regex("[^a-zA-Z0-9_.-]"), "_")
-        return slug.ifBlank { "collection" }
+        return slug.ifBlank { defaultName }
     }
 
     fun getRepositoryDirectory(remoteUrl: String): String {
@@ -63,6 +66,29 @@ class GitRepositoryManager(
         registeredCollectionsByRepoId.getOrPut(repoId) { LinkedHashSet() }.add(collectionName)
         collectionFolderToDisplayName[colDir] = collectionName
         return "$repoDir/$colDir"
+    }
+
+    fun registerMockServer(remoteUrl: String, mockServerName: String, branch: String = "main"): GitRepositoryClone {
+        val repoId = deriveRepoId(remoteUrl)
+        val set = registeredCollectionsByRepoId.getOrPut(repoId) { LinkedHashSet() }
+        set.add(mockServerName)
+        collectionFolderToDisplayName[sanitizeResourceName(mockServerName, defaultName = "mock_server")] = mockServerName
+        return GitRepositoryClone(
+            repoId = repoId,
+            remoteUrl = remoteUrl,
+            workingDirectory = getRepositoryDirectory(remoteUrl),
+            activeBranch = branch,
+            registeredCollections = set.toSet(),
+        )
+    }
+
+    fun getMockServerDirectory(remoteUrl: String, mockServerName: String): String {
+        val repoDir = getRepositoryDirectory(remoteUrl)
+        val mockDir = sanitizeResourceName(mockServerName, defaultName = "mock_server")
+        val repoId = deriveRepoId(remoteUrl)
+        registeredCollectionsByRepoId.getOrPut(repoId) { LinkedHashSet() }.add(mockServerName)
+        collectionFolderToDisplayName[mockDir] = mockServerName
+        return "$repoDir/$mockDir"
     }
 
     suspend fun ensureClonedOrCheckedOut(

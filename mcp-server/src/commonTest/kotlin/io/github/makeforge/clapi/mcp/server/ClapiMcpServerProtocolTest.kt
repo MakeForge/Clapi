@@ -49,7 +49,7 @@ class ClapiMcpServerProtocolTest {
     private val json = Json { ignoreUnknownKeys = true }
 
     @Test
-    fun `exposes all 20 tools 4 static resources 5 resource templates and 3 prompts`() = runTest {
+    fun `exposes all 28 tools 6 static resources 7 resource templates and 5 prompts`() = runTest {
         val backend = HeadlessWorkspaceBackend()
         backend.manageCollection(ManageCollectionInput(action = "create", name = "Demo"))
         val req = backend.upsertRequest(
@@ -73,24 +73,24 @@ class ClapiMcpServerProtocolTest {
         assertNotNull(initRes.capabilities.resources)
         assertNotNull(initRes.capabilities.prompts)
 
-        // 2. Tools list (20 tools including clapi_list_history & clapi_inspect_history)
+        // 2. Tools list (28 tools including 8 mock server tools)
         val toolsResp = server.handleJsonRpc("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""")
         val toolsRes = json.decodeFromJsonElement(McpListToolsResult.serializer(), toolsResp!!["result"]!!)
-        assertEquals(20, toolsRes.tools.size)
+        assertEquals(28, toolsRes.tools.size)
 
         // 3. Static resources & templates
         val resResp = server.handleJsonRpc("""{"jsonrpc":"2.0","id":3,"method":"resources/list"}""")
         val resList = json.decodeFromJsonElement(McpListResourcesResult.serializer(), resResp!!["result"]!!)
-        assertEquals(4, resList.resources.size)
+        assertEquals(6, resList.resources.size)
 
         val tplResp = server.handleJsonRpc("""{"jsonrpc":"2.0","id":4,"method":"resources/templates/list"}""")
         val tplList = json.decodeFromJsonElement(McpListResourceTemplatesResult.serializer(), tplResp!!["result"]!!)
-        assertEquals(5, tplList.resourceTemplates.size)
+        assertEquals(7, tplList.resourceTemplates.size)
 
         // 4. Prompts list & get
         val promptsResp = server.handleJsonRpc("""{"jsonrpc":"2.0","id":5,"method":"prompts/list"}""")
         val promptsList = json.decodeFromJsonElement(McpListPromptsResult.serializer(), promptsResp!!["result"]!!)
-        assertEquals(3, promptsList.prompts.size)
+        assertEquals(5, promptsList.prompts.size)
 
         for (promptName in listOf("debug_api_failure", "generate_api_tests")) {
             val getPromptResp = server.handleJsonRpc(

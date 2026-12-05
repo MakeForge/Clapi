@@ -12,6 +12,9 @@ import io.github.makeforge.clapi.core.model.opencollection.VariableType
 import io.github.makeforge.clapi.core.network.ApiClient
 import io.github.makeforge.clapi.core.network.KtorApiClient
 import io.github.makeforge.clapi.core.storage.opencollection.DefaultCanonicalCollectionRepository
+import io.github.makeforge.clapi.mcp.server.backend.ClearMockTrafficResultDto
+import io.github.makeforge.clapi.mcp.server.backend.ControlMockServerInput
+import io.github.makeforge.clapi.mcp.server.backend.ControlMockServerResultDto
 import io.github.makeforge.clapi.mcp.server.backend.DeleteResultDto
 import io.github.makeforge.clapi.mcp.server.backend.EnvironmentsOverviewDto
 import io.github.makeforge.clapi.mcp.server.backend.ExecuteRequestInput
@@ -19,6 +22,7 @@ import io.github.makeforge.clapi.mcp.server.backend.ExecutionResultDto
 import io.github.makeforge.clapi.mcp.server.backend.ExecutionSnapshot
 import io.github.makeforge.clapi.mcp.server.backend.ExportCollectionInput
 import io.github.makeforge.clapi.mcp.server.backend.ExportResultDto
+import io.github.makeforge.clapi.mcp.server.backend.GetMockTrafficInput
 import io.github.makeforge.clapi.mcp.server.backend.GitSyncInput
 import io.github.makeforge.clapi.mcp.server.backend.GitSyncResultDto
 import io.github.makeforge.clapi.mcp.server.backend.HeadlessWorkspaceBackend
@@ -33,6 +37,12 @@ import io.github.makeforge.clapi.mcp.server.backend.MASKED_SECRET_PLACEHOLDER
 import io.github.makeforge.clapi.mcp.server.backend.ManageCollectionInput
 import io.github.makeforge.clapi.mcp.server.backend.ManageFolderInput
 import io.github.makeforge.clapi.mcp.server.backend.McpWorkspaceBackend
+import io.github.makeforge.clapi.mcp.server.backend.MockSchemaResourceDto
+import io.github.makeforge.clapi.mcp.server.backend.MockServerDetailDto
+import io.github.makeforge.clapi.mcp.server.backend.MockServerMcpBridge
+import io.github.makeforge.clapi.mcp.server.backend.MockServerSummaryDto
+import io.github.makeforge.clapi.mcp.server.backend.MockTrafficListDto
+import io.github.makeforge.clapi.mcp.server.backend.PatchMockRouteInput
 import io.github.makeforge.clapi.mcp.server.backend.RunTestSuiteInput
 import io.github.makeforge.clapi.mcp.server.backend.SanitizedCollectionDto
 import io.github.makeforge.clapi.mcp.server.backend.SanitizedConsoleEntryDto
@@ -45,8 +55,11 @@ import io.github.makeforge.clapi.mcp.server.backend.SubscribeRabbitMqInput
 import io.github.makeforge.clapi.mcp.server.backend.SubscribeRabbitMqResultDto
 import io.github.makeforge.clapi.mcp.server.backend.TestSuiteResultDto
 import io.github.makeforge.clapi.mcp.server.backend.UpsertEnvironmentInput
+import io.github.makeforge.clapi.mcp.server.backend.UpsertMockServerInput
+import io.github.makeforge.clapi.mcp.server.backend.UpsertMockServerResultDto
 import io.github.makeforge.clapi.mcp.server.backend.UpsertRequestInput
 import io.github.makeforge.clapi.mcp.server.backend.WorkspaceTreeNodeDto
+import io.github.makeforge.clapi.mcp.server.security.SecretSanitizer
 import io.github.makeforge.clapi.ui.shared.network.NetworkClientFactory
 import io.github.makeforge.clapi.ui.shared.persistence.WorkspaceRepository
 import io.github.makeforge.clapi.ui.shared.persistence.toGlobalOpenCollectionDocument
@@ -796,4 +809,68 @@ class AppStateWorkspaceBackend(
         syncFromAppStateToDelegate()
         delegate.inspectHistory(input)
     }
+
+    // ── Mock Server Operations (live-synchronized with AppState.mockServerManager) ──
+
+    private val mockBridge: MockServerMcpBridge by lazy {
+        MockServerMcpBridge(
+            manager = appState.mockServerManager,
+            knownSecretsProvider = { collectAppStateKnownSecrets() },
+            onAfterMutation = { rec ->
+                Snapshot.withMutableSnapshot {
+                    appState.syncMockServerTabNames(rec.id, rec.displayName)
+                }
+                WorkspaceRepository.save(appState)
+            },
+            onAfterDelete = { rec ->
+                Snapshot.withMutableSnapshot {
+                    appState.closeMockServerTabs(rec.id)
+                }
+                WorkspaceRepository.save(appState)
+            },
+        )
+    }
+
+    private fun collectAppStateKnownSecrets(): Set<String> {
+        val secrets = mutableSetOf<String>()
+        appState.globalVariables.forEach { gv ->
+            if (gv.secret && gv.value.length >= SecretSanitizer.MIN_SCRUB_SECRET_LENGTH) {
+                secrets.add(gv.value)
+            }
+        }
+        appState.environments.forEach { env ->
+            env.variables.forEach { v ->
+                if (v.secret && v.value.length >= SecretSanitizer.MIN_SCRUB_SECRET_LENGTH) {
+                    secrets.add(v.value)
+                }
+            }
+        }
+        return secrets
+    }
+
+    override suspend fun getMockSchema(): MockSchemaResourceDto = mockBridge.getMockSchema()
+
+    override suspend fun listMockServers(runningOnly: Boolean, query: String?): List<MockServerSummaryDto> =
+        mockBridge.listMockServers(runningOnly = runningOnly, query = query)
+
+    override suspend fun getMockServer(idOrName: String): MockServerDetailDto =
+        mockBridge.getMockServer(idOrName)
+
+    override suspend fun upsertMockServer(input: UpsertMockServerInput): UpsertMockServerResultDto =
+        mockBridge.upsertMockServer(input)
+
+    override suspend fun patchMockRoute(input: PatchMockRouteInput): UpsertMockServerResultDto =
+        mockBridge.patchMockRoute(input)
+
+    override suspend fun controlMockServer(input: ControlMockServerInput): ControlMockServerResultDto =
+        mockBridge.controlMockServer(input)
+
+    override suspend fun deleteMockServer(idOrName: String, confirm: Boolean): DeleteResultDto =
+        mockBridge.deleteMockServer(idOrName, confirm)
+
+    override suspend fun getMockTraffic(input: GetMockTrafficInput): MockTrafficListDto =
+        mockBridge.getMockTraffic(input)
+
+    override suspend fun clearMockTraffic(idOrName: String): ClearMockTrafficResultDto =
+        mockBridge.clearMockTraffic(idOrName)
 }

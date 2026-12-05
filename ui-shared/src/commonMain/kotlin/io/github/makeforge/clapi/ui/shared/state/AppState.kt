@@ -38,10 +38,14 @@ import io.github.makeforge.clapi.core.network.websocket.WebSocketClientManager
 import io.github.makeforge.clapi.core.storage.git.CollectionGitStatus
 import io.github.makeforge.clapi.core.storage.git.GitRepositoryManager
 import io.github.makeforge.clapi.core.storage.git.ProtoPathResolver
+import io.github.makeforge.clapi.mock.server.MockEnvironmentContext
+import io.github.makeforge.clapi.mock.server.MockEnvironmentProvider
+import io.github.makeforge.clapi.mock.server.MockServerManager
 import io.github.makeforge.clapi.ui.shared.components.syncParamsFromUrl
 import io.github.makeforge.clapi.ui.shared.mcp.McpSessionState
 import io.github.makeforge.clapi.ui.shared.mcp.server.EmbeddedMcpServerController
 import io.github.makeforge.clapi.ui.shared.persistence.ImportExportNaming
+import io.github.makeforge.clapi.ui.shared.persistence.WorkspaceRepository
 import io.github.makeforge.clapi.ui.shared.platform.currentTimeMillis
 import io.github.makeforge.clapi.ui.shared.platform.generateUuid
 import kotlinx.coroutines.CoroutineScope
@@ -67,6 +71,8 @@ class AppState(openDefaultTab: Boolean = true) {
     var historyExpanded      by mutableStateOf(false)
     var collectionsExpanded  by mutableStateOf(false)
     var environmentsExpanded by mutableStateOf(false)
+    var mockServersExpanded  by mutableStateOf(false)
+    var showMockServerStorageDialogForId by mutableStateOf<String?>(null)
     var sidebarSearchQuery   by mutableStateOf("")
     var selectedCollectionId by mutableStateOf<String?>(null)
     var selectedRequestId    by mutableStateOf<String?>(null)
@@ -278,6 +284,137 @@ class AppState(openDefaultTab: Boolean = true) {
     private var disposalJob: Job? = null
     val embeddedMcpServerController: EmbeddedMcpServerController by lazy { EmbeddedMcpServerController(this) }
 
+    // ── Local HTTP Mock Servers ──
+    private var _mockServerManager: MockServerManager? = null
+    val mockServerManager: MockServerManager
+        get() = _mockServerManager ?: MockServerManager(
+            repository = WorkspaceRepository.delegatingMockServerRepository,
+            environmentProvider = MockEnvironmentProvider { envName -> resolveMockEnvironmentContext(envName) },
+        ).also { _mockServerManager = it }
+
+    /**
+     * Resolves non-secret variables and user dynamic variables for mock response templates.
+     * Strictly blocks `secret: true` variables and external vault secrets so secrets can never
+     * leak into mock HTTP responses.
+     */
+    fun resolveMockEnvironmentContext(envName: String?): MockEnvironmentContext {
+        val regularVars = linkedMapOf<String, String>()
+        val blockedSecrets = mutableSetOf<String>()
+        val dynamicVars = linkedMapOf<String, DynamicVariable>()
+
+        // Global variables (non-secret + dynamic; collect secret names into blocklist)
+        for (gv in globalVariables) {
+            val key = gv.key.trim()
+            if (key.isEmpty()) continue
+            if (gv.secret) {
+                blockedSecrets.add(key)
+                continue
+            }
+            if (!gv.enabled) continue
+            if (gv.isDynamic) {
+                dynamicVars[key] = DynamicVariable(
+                    name = key,
+                    script = gv.dynamicScript,
+                    parameters = gv.dynamicParameters.toList(),
+                )
+            } else {
+                regularVars[key] = gv.value
+            }
+        }
+
+        // Resolve target environment (bound envName or active environment) + extends chain
+        val targetEnv = if (!envName.isNullOrBlank()) {
+            environments.firstOrNull { it.name.equals(envName.trim(), ignoreCase = true) }
+        } else {
+            selectedEnvironment
+        }
+
+        if (targetEnv != null) {
+            val chain = mutableListOf<EnvState>()
+            val visited = mutableSetOf<String>()
+            var cursor: EnvState? = targetEnv
+            while (cursor != null && visited.add(cursor.name)) {
+                chain.add(cursor)
+                val parentName = cursor.extends?.trim()
+                cursor = if (parentName.isNullOrEmpty()) null else {
+                    environments.firstOrNull { it.name.equals(parentName, ignoreCase = true) }
+                }
+            }
+            // Apply from root ancestor down to child so child overrides parent
+            for (env in chain.asReversed()) {
+                for (v in env.variables) {
+                    val key = v.key.trim()
+                    if (key.isEmpty()) continue
+                    if (v.secret) {
+                        blockedSecrets.add(key)
+                        regularVars.remove(key)
+                        continue
+                    }
+                    if (!v.enabled) continue
+                    if (v.isDynamic) {
+                        dynamicVars[key] = DynamicVariable(
+                            name = key,
+                            script = v.dynamicScript,
+                            parameters = v.dynamicParameters.toList(),
+                        )
+                    } else if (key !in blockedSecrets) {
+                        regularVars[key] = v.value
+                    }
+                }
+                env.externalSecrets.forEach { ext ->
+                    val extKey = ext.name.trim()
+                    if (extKey.isNotEmpty()) {
+                        blockedSecrets.add("_secret.$extKey")
+                        blockedSecrets.add(extKey)
+                        regularVars.remove(extKey)
+                    }
+                }
+            }
+        }
+
+        blockedSecrets.forEach { regularVars.remove(it) }
+        return MockEnvironmentContext(
+            nonSecretVariables = regularVars,
+            blockedSecretNames = blockedSecrets,
+            dynamicVariables = dynamicVars.values.toList(),
+        )
+    }
+
+    /** Opens or focuses the editor tab for the mock server with [mockId]. */
+    fun openMockServerTab(mockId: String) {
+        val existingIdx = openTabs.indexOfFirst { it.mockServerId == mockId }
+        if (existingIdx >= 0) {
+            activeTabIndex = existingIdx
+            return
+        }
+        val record = mockServerManager.findRecord(mockId) ?: return
+        val tab = RequestTabState(
+            id = "mock-${record.id}",
+            name = record.displayName,
+        ).apply {
+            mockServerId = record.id
+            mockServerYamlDraft = record.rawYaml
+            mockServerRevisionSynced = record.revision
+        }
+        openTabs.add(tab)
+        activeTabIndex = openTabs.lastIndex
+    }
+
+    /** Closes any open editor tab bound to [mockId]. */
+    fun closeMockServerTabs(mockId: String) {
+        val ids = openTabs.filter { it.mockServerId == mockId }.map { it.id }
+        if (ids.isNotEmpty()) {
+            closeTabsByIds(ids)
+        }
+    }
+
+    /** Synchronizes open tab title when a mock server is renamed (via UI, MCP, or Git Pull). */
+    fun syncMockServerTabNames(mockId: String, newName: String) {
+        openTabs.filter { it.mockServerId == mockId }.forEach { tab ->
+            tab.name = newName
+        }
+    }
+
     /** Returns the persistent MCP session for [tabId], creating it on first use. */
     fun getOrCreateMcpSession(tabId: String): McpSessionState {
         check(disposalJob == null) { "AppState is disposed" }
@@ -300,6 +437,7 @@ class AppState(openDefaultTab: Boolean = true) {
     fun dispose(): Job {
         disposalJob?.let { return it }
         runCatching { embeddedMcpServerController.stop() }
+        runCatching { _mockServerManager?.stopAll() }
         openTabs.forEach { tab ->
             tab.currentJob?.cancel()
             tab.disposeBodyViewModels()
@@ -422,6 +560,14 @@ class AppState(openDefaultTab: Boolean = true) {
             return collections.firstOrNull { it.storageType == StorageType.GIT } ?: collections.firstOrNull()
         }
 
+    data class ActiveGitTarget(
+        val id: String,
+        val displayName: String,
+        val remoteUrl: String,
+        val branch: String,
+        val isMockServer: Boolean = false,
+    )
+
     val activeGitCollectionNode: CollectionNode?
         get() {
             val active = activeCollectionNode
@@ -431,11 +577,55 @@ class AppState(openDefaultTab: Boolean = true) {
             return null
         }
 
+    /**
+     * Resolves the currently active Git-synced resource (an open Git-synced Mock Server tab,
+     * the active Git-synced Collection, or a fallback Git-synced Mock Server).
+     */
+    val activeGitTarget: ActiveGitTarget?
+        get() {
+            val currentMockId = activeTab?.mockServerId
+            if (!currentMockId.isNullOrBlank()) {
+                val mockRec = _mockServerManager?.findRecord(currentMockId)
+                if (mockRec != null && mockRec.storage.type == StorageType.GIT && mockRec.gitRemoteUrl.isNotBlank()) {
+                    return ActiveGitTarget(
+                        id = mockRec.id,
+                        displayName = mockRec.displayName,
+                        remoteUrl = mockRec.gitRemoteUrl,
+                        branch = mockRec.gitBranch,
+                        isMockServer = true,
+                    )
+                }
+            }
+            val col = activeGitCollectionNode
+            if (col != null) {
+                return ActiveGitTarget(
+                    id = col.id,
+                    displayName = col.name,
+                    remoteUrl = col.gitRemoteUrl,
+                    branch = col.gitBranch,
+                    isMockServer = false,
+                )
+            }
+            val fallbackMock = _mockServerManager?.records?.value?.firstOrNull {
+                it.storage.type == StorageType.GIT && it.gitRemoteUrl.isNotBlank()
+            }
+            if (fallbackMock != null) {
+                return ActiveGitTarget(
+                    id = fallbackMock.id,
+                    displayName = fallbackMock.displayName,
+                    remoteUrl = fallbackMock.gitRemoteUrl,
+                    branch = fallbackMock.gitBranch,
+                    isMockServer = true,
+                )
+            }
+            return null
+        }
+
     val activeGitStatus: CollectionGitStatus?
         get() {
-            val col = activeGitCollectionNode ?: return null
-            val repoDir = gitRepositoryManager.getRepositoryDirectory(col.gitRemoteUrl)
-            return gitStatusesByRepoDir[repoDir] ?: CollectionGitStatus(branch = col.gitBranch, isClean = true)
+            val target = activeGitTarget ?: return null
+            val repoDir = gitRepositoryManager.getRepositoryDirectory(target.remoteUrl)
+            return gitStatusesByRepoDir[repoDir] ?: CollectionGitStatus(branch = target.branch, isClean = true)
         }
 
     fun getCollectionGitDirectory(tab: RequestTabState? = activeTab): String? {
@@ -453,35 +643,47 @@ class AppState(openDefaultTab: Boolean = true) {
         return gitRepositoryManager.getCollectionDirectory(colNode.gitRemoteUrl, colNode.name)
     }
 
-    suspend fun refreshGitStatusForCollection(collection: CollectionNode): CollectionGitStatus? {
-        if (collection.storageType != StorageType.GIT || collection.gitRemoteUrl.isBlank()) return null
-        val repoDir = gitRepositoryManager.getRepositoryDirectory(collection.gitRemoteUrl)
+    suspend fun refreshGitStatusForTarget(remoteUrl: String, branch: String): CollectionGitStatus? {
+        if (remoteUrl.isBlank()) return null
+        val repoDir = gitRepositoryManager.getRepositoryDirectory(remoteUrl)
         if (!autoRefreshGitStatus) {
             return gitStatusesByRepoDir[repoDir]
         }
         val status = runCatching {
             gitRepositoryManager.checkStatus(repoDir)
         }.getOrElse { e ->
-            CollectionGitStatus(branch = collection.gitBranch, isClean = false, lastError = e.message)
+            CollectionGitStatus(branch = branch, isClean = false, lastError = e.message)
         }
-        val effectiveStatus = if (status.branch.isBlank()) status.copy(branch = collection.gitBranch) else status
+        val effectiveStatus = if (status.branch.isBlank()) status.copy(branch = branch) else status
         gitStatusesByRepoDir[repoDir] = effectiveStatus
         return effectiveStatus
     }
 
+    suspend fun refreshGitStatusForCollection(collection: CollectionNode): CollectionGitStatus? {
+        if (collection.storageType != StorageType.GIT || collection.gitRemoteUrl.isBlank()) return null
+        return refreshGitStatusForTarget(collection.gitRemoteUrl, collection.gitBranch)
+    }
+
     fun refreshActiveGitStatusAsync() {
-        val col = activeGitCollectionNode ?: return
+        val target = activeGitTarget ?: return
         appScope.launch {
-            refreshGitStatusForCollection(col)
+            refreshGitStatusForTarget(target.remoteUrl, target.branch)
         }
     }
 
     fun refreshAllGitStatusesAsync() {
-        val gitCols = collections.filter { it.storageType == StorageType.GIT && it.gitRemoteUrl.isNotBlank() }
-        if (gitCols.isEmpty()) return
+        val targets = buildList {
+            collections
+                .filter { it.storageType == StorageType.GIT && it.gitRemoteUrl.isNotBlank() }
+                .forEach { add(it.gitRemoteUrl to it.gitBranch) }
+            _mockServerManager?.records?.value
+                ?.filter { it.storage.type == StorageType.GIT && it.gitRemoteUrl.isNotBlank() }
+                ?.forEach { add(it.gitRemoteUrl to it.gitBranch) }
+        }.distinctBy { it.first }
+        if (targets.isEmpty()) return
         appScope.launch {
-            gitCols.distinctBy { it.gitRemoteUrl }.forEach { col ->
-                refreshGitStatusForCollection(col)
+            targets.forEach { (url, br) ->
+                refreshGitStatusForTarget(url, br)
             }
         }
     }
@@ -1380,7 +1582,10 @@ class AppState(openDefaultTab: Boolean = true) {
         activeTabIndex = openTabs.size - 1
     }
 
-    fun createNewCollection(initialName: String = "New Collection"): CollectionNode {
+    fun createNewCollection(
+        initialName: String = "New Collection",
+        storageExtension: StorageExtension? = null,
+    ): CollectionNode {
         val uniqueName = disambiguateCollectionName(initialName)
         val node = CollectionNode(
             id = generateUuid(),
@@ -1388,6 +1593,7 @@ class AppState(openDefaultTab: Boolean = true) {
             isFolder = true,
             kind = RequestKind.COLLECTION,
             children = mutableStateListOf(),
+            storageExtension = storageExtension,
         )
         collections.add(node)
         notifyCollectionsChanged()

@@ -92,6 +92,18 @@ object DocsLinks {
     val mcpServer: String
         get() = url("/automation/mcp-server")
 
+    /** Local HTTP Mock Servers overview documentation page. */
+    val mockServers: String
+        get() = url("/mock-servers/")
+
+    /** Mock Servers YAML Schema Reference documentation page. */
+    val mockServersYaml: String
+        get() = url("/mock-servers/yaml-reference")
+
+    /** Mock Servers MCP Automation documentation page. */
+    val mockServersMcp: String
+        get() = url("/mock-servers/mcp-automation")
+
     /** Realtime Streaming documentation page. */
     val realtime: String
         get() = url("/request-types/realtime/")

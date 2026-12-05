@@ -66,7 +66,7 @@ object SyntaxColors {
  * New code should use [LanguageMode] from editor-core directly.
  */
 enum class SyntaxLanguage {
-    JSON, XML, HTML, GRAPHQL, JAVASCRIPT, PLAIN;
+    JSON, XML, HTML, GRAPHQL, JAVASCRIPT, YAML, PLAIN;
 
     fun toLanguageMode(): LanguageMode = when (this) {
         JSON       -> LanguageMode.JSON
@@ -74,6 +74,7 @@ enum class SyntaxLanguage {
         HTML       -> LanguageMode.HTML
         GRAPHQL    -> LanguageMode.GRAPHQL
         JAVASCRIPT -> LanguageMode.JAVASCRIPT
+        YAML       -> LanguageMode.YAML
         PLAIN      -> LanguageMode.PLAIN_TEXT
     }
 
@@ -84,6 +85,7 @@ enum class SyntaxLanguage {
             LanguageMode.HTML       -> HTML
             LanguageMode.GRAPHQL    -> GRAPHQL
             LanguageMode.JAVASCRIPT -> JAVASCRIPT
+            LanguageMode.YAML       -> YAML
             LanguageMode.PLAIN_TEXT -> PLAIN
         }
     }

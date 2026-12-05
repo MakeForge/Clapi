@@ -71,6 +71,13 @@ class RequestTabState(
     var historySnapshotError by mutableStateOf<String?>(null)
     var historyExecutedAtEpochMs by mutableStateOf<Long?>(null)
 
+    // ── Mock Server tab state (dedicated discriminator; keeps RequestKind untouched) ──
+    var mockServerId by mutableStateOf<String?>(null)
+    val isMockServerTab: Boolean get() = !mockServerId.isNullOrBlank()
+    var mockServerYamlDraft by mutableStateOf("")
+    var mockServerRevisionSynced by mutableLongStateOf(0L)
+    var mockServerSaveAction: (() -> Unit)? = null
+
     var selectedEditorTab by mutableStateOf(RequestEditorTab.PARAMS)
     var selectedCollectionEditorTab by mutableStateOf(CollectionEditorTab.INFO)
     var collectionSnapshotProvider by mutableStateOf<(() -> String)?>(null)

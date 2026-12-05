@@ -37,6 +37,17 @@ Built-in dynamic variables start with a `$` prefix and require no setup. Every o
 | **Random Integer** | <code v-pre>{{$randomInt}}</code> | Random integer between `0` and `1000` (inclusive) | `482` |
 | **Random Integer (Range)** | <code v-pre>{{$randomInt(min, max)}}</code> | Random integer between `min` and `max` (inclusive) | `42` (for <code v-pre>{{$randomInt(10, 99)}}</code>) |
 | **Random Alphanumeric** | <code v-pre>{{$randomAlphaNumeric}}</code> | Random 8-character alphanumeric string | `k9J2bX7w` |
+| **Random Boolean** | <code v-pre>{{$randomBoolean}}</code> | Random `true` or `false` literal | `true` |
+| **Random Names** | <code v-pre>{{$randomFirstName}}</code>, <code v-pre>{{$randomLastName}}</code>, <code v-pre>{{$randomFullName}}</code> | Realistic first, last, or full person name | `Maya Patel` |
+| **Random Email & Username** | <code v-pre>{{$randomEmail}}</code>, <code v-pre>{{$randomUserName}}</code> | Realistic email address or handle | `maya.patel42@example.com` |
+| **Random Commerce & Org** | <code v-pre>{{$randomPrice}}</code>, <code v-pre>{{$randomCompanyName}}</code>, <code v-pre>{{$randomJobTitle}}</code> | Decimal price (`0.01..999.99`), company name, or job title | `49.95`, `Northstar Labs` |
+| **Random Dates** | <code v-pre>{{$randomRecentDate}}</code>, <code v-pre>{{$randomDatePast}}</code>, <code v-pre>{{$randomDateFuture}}</code> | Random ISO 8601 UTC date (recent 7d, past 365d, or future 365d) | `2026-11-12T08:15:00.000Z` |
+| **Random Locations** | <code v-pre>{{$randomCity}}</code>, <code v-pre>{{$randomCountry}}</code> | Realistic city or country name | `Munich`, `Germany` |
+| **Random Contact & Network** | <code v-pre>{{$randomPhoneNumber}}</code>, <code v-pre>{{$randomUrl}}</code>, <code v-pre>{{$randomIP}}</code> | Formatted phone number, HTTPS URL, or IPv4 address | `https://api.example.com/item-42` |
+| **Random Colors & Lorem** | <code v-pre>{{$randomColor}}</code>, <code v-pre>{{$randomHexColor}}</code>, <code v-pre>{{$randomLoremWord}}</code>, <code v-pre>{{$randomLoremSentence}}</code> | Named color, `#RRGGBB` hex color, lorem word, or sentence | `#3A7BD5` |
+
+> [!TIP]
+> All built-in and Faker dynamic variables work identically in standard API requests and in [Local HTTP Mock Server responses](/mock-servers/dynamic-responses).
 
 ### Built-in Usage Example
 

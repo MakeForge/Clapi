@@ -39,6 +39,7 @@ kotlin {
                 implementation(project(":core-scripting"))
                 implementation(project(":core-storage"))
                 implementation(project(":core-network"))
+                implementation(project(":mock-server"))
                 implementation(project(":ui-shared"))
                 implementation(project(":sample-server"))
                 implementation(libs.kotlin.test)

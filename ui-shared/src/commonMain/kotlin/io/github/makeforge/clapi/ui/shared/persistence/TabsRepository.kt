@@ -104,6 +104,9 @@ object TabsRepository {
                     put("formRows", formRowListJson(tab.formRows))
                     put("urlencodedRows", formRowListJson(tab.urlencodedRows))
                     put("kind", tab.kind.name)
+                    if (!tab.mockServerId.isNullOrBlank()) {
+                        put("mockServerId", tab.mockServerId)
+                    }
                     put("collectionSummary", tab.collectionSummary ?: "")
                     put("collectionVersion", tab.collectionVersion ?: "")
                     put("storageType", tab.storageType.name)
@@ -197,6 +200,21 @@ object TabsRepository {
                 val reqName = obj["name"]?.jsonPrimitive?.content ?: "Untitled"
                 val savedMethod = safeEnum(obj["method"]?.jsonPrimitive?.content, HttpMethodType.GET)
                 val savedUrl = obj["url"]?.jsonPrimitive?.content ?: ""
+
+                val savedMockServerId = obj["mockServerId"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
+                if (savedMockServerId != null) {
+                    val rec = state.mockServerManager.findRecord(savedMockServerId) ?: return@forEach
+                    val mockTab = RequestTabState(
+                        id = savedId,
+                        name = rec.displayName,
+                    ).apply {
+                        mockServerId = rec.id
+                        mockServerYamlDraft = rec.rawYaml
+                        mockServerRevisionSynced = rec.revision
+                    }
+                    state.openTabs.add(mockTab)
+                    return@forEach
+                }
 
                 val savedKind = runCatching {
                     RequestKind.valueOf(obj["kind"]?.jsonPrimitive?.content ?: "HTTP")

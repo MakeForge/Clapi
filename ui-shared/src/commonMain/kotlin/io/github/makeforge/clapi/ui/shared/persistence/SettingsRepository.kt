@@ -90,6 +90,7 @@ object SettingsRepository {
         settings.followRedirects   = getBool("followRedirects", settings.followRedirects)
         settings.collectionsExpanded  = getBool("collectionsExpanded", settings.collectionsExpanded)
         settings.environmentsExpanded = getBool("environmentsExpanded", settings.environmentsExpanded)
+        settings.mockServersExpanded  = getBool("mockServersExpanded", settings.mockServersExpanded)
 
         settings.proxyEnabled = getBool("proxyEnabled", settings.proxyEnabled)
         settings.httpProxy    = PlatformStorage.getString(PREFIX + "httpProxy") ?: settings.httpProxy
@@ -178,6 +179,7 @@ object SettingsRepository {
         putBool("followRedirects", settings.followRedirects)
         putBool("collectionsExpanded", settings.collectionsExpanded)
         putBool("environmentsExpanded", settings.environmentsExpanded)
+        putBool("mockServersExpanded", settings.mockServersExpanded)
         putBool("proxyEnabled", settings.proxyEnabled)
         PlatformStorage.putString(PREFIX + "httpProxy", settings.httpProxy)
         PlatformStorage.putString(PREFIX + "httpsProxy", settings.httpsProxy)

@@ -125,6 +125,11 @@ import io.github.makeforge.clapi.core.storage.exporters.OpenApiExporter
 import io.github.makeforge.clapi.core.storage.git.GitRepositoryManager
 import io.github.makeforge.clapi.core.storage.history.DefaultExecutionHistoryStore
 import io.github.makeforge.clapi.core.storage.history.ExecutionHistoryStore
+import io.github.makeforge.clapi.core.storage.mockserver.DefaultMockServerRepository
+import io.github.makeforge.clapi.core.storage.mockserver.MockServerRepository
+import io.github.makeforge.clapi.mock.server.MockEnvironmentContext
+import io.github.makeforge.clapi.mock.server.MockEnvironmentProvider
+import io.github.makeforge.clapi.mock.server.MockServerManager
 import io.github.makeforge.clapi.core.storage.importers.SpecificationImporter
 import io.github.makeforge.clapi.core.storage.opencollection.CanonicalCollectionRepository
 import io.github.makeforge.clapi.core.storage.opencollection.DefaultCanonicalCollectionRepository
@@ -198,12 +203,92 @@ class HeadlessWorkspaceBackend(
     },
     val snapshotCache: ResponseSnapshotCache = ResponseSnapshotCache(),
     val executionHistoryStore: ExecutionHistoryStore = DefaultExecutionHistoryStore(baseDirectory = baseDirectory),
+    val mockServerRepository: MockServerRepository = DefaultMockServerRepository(baseDirectory = baseDirectory),
+    val mockServerManager: MockServerManager = MockServerManager(repository = mockServerRepository),
 ) : McpWorkspaceBackend {
 
     private val mutex = Mutex()
     private val historyInitMutex = Mutex()
+    private val mockInitMutex = Mutex()
     @Volatile
     private var historyInitialized: Boolean = false
+    @Volatile
+    private var mocksInitialized: Boolean = false
+
+    private val mockBridge: MockServerMcpBridge = MockServerMcpBridge(
+        manager = mockServerManager,
+        knownSecretsProvider = { collectAllKnownSecrets() },
+    )
+
+    init {
+        mockServerManager.updateEnvironmentProvider(
+            MockEnvironmentProvider { envName -> buildMockEnvironmentContext(envName) }
+        )
+    }
+
+    private suspend fun buildMockEnvironmentContext(envName: String?): MockEnvironmentContext {
+        if (envName.isNullOrBlank()) return MockEnvironmentContext()
+        val globalDoc = canonicalRepository.loadGlobalCollection() ?: return MockEnvironmentContext()
+        val envs = globalDoc.config?.environments.orEmpty()
+        val byName = envs.associateBy { it.name }
+        val chain = mutableListOf<Environment>()
+        val visited = mutableSetOf<String>()
+        var cursor: Environment? = byName[envName] ?: envs.firstOrNull { it.name.equals(envName, ignoreCase = true) }
+        while (cursor != null && visited.add(cursor.name)) {
+            chain.add(cursor)
+            cursor = cursor.extends?.let { parentName ->
+                byName[parentName] ?: envs.firstOrNull { it.name.equals(parentName, ignoreCase = true) }
+            }
+        }
+        val regularVars = linkedMapOf<String, String>()
+        val blockedSecrets = mutableSetOf<String>()
+        val dynamicVars = linkedMapOf<String, DynamicVariable>()
+        // Apply from root parent to child so child overrides parent
+        for (env in chain.asReversed()) {
+            for (v in env.variables) {
+                when (v) {
+                    is RegularVariable -> if (v.disabled != true && v.name.isNotBlank()) {
+                        regularVars[v.name.trim()] = v.value?.asString.orEmpty()
+                    }
+                    is SecretVariable -> if (v.name.isNotBlank()) {
+                        blockedSecrets.add(v.name.trim())
+                        regularVars.remove(v.name.trim())
+                    }
+                    is DynamicVariable -> if (v.disabled != true && v.name.isNotBlank()) {
+                        dynamicVars[v.name.trim()] = v
+                    }
+                }
+            }
+            env.externalSecrets?.variables.orEmpty().forEach { ext ->
+                blockedSecrets.add("_secret.${ext.name}")
+                blockedSecrets.add(ext.name)
+            }
+        }
+        return MockEnvironmentContext(
+            nonSecretVariables = regularVars,
+            blockedSecretNames = blockedSecrets,
+            dynamicVariables = dynamicVars.values.toList(),
+        )
+    }
+
+    private suspend fun ensureMocksInitialized() {
+        if (mocksInitialized) return
+        mockInitMutex.withLock {
+            if (!mocksInitialized) {
+                mockServerManager.load()
+                mocksInitialized = true
+            }
+        }
+    }
+
+    private suspend fun collectAllKnownSecrets(): Set<String> {
+        val priv = loadPrivateState()
+        val secrets = mutableSetOf<String>()
+        priv.scopedSecrets.values.filter { it.length >= SecretSanitizer.MIN_SCRUB_SECRET_LENGTH }.forEach(secrets::add)
+        priv.globalVariables.filter { it.secret && it.value.length >= SecretSanitizer.MIN_SCRUB_SECRET_LENGTH }
+            .forEach { secrets.add(it.value) }
+        return secrets
+    }
 
     private suspend fun ensureHistoryInitialized() {
         if (historyInitialized) return
@@ -4088,4 +4173,51 @@ class HeadlessWorkspaceBackend(
             }
             else -> throw IllegalArgumentException("Cannot convert folder to SanitizedRequestDto.")
         }
+
+    // ── Mock Server Operations ───────────────────────────────────────────────
+
+    override suspend fun getMockSchema(): MockSchemaResourceDto {
+        ensureMocksInitialized()
+        return mockBridge.getMockSchema()
+    }
+
+    override suspend fun listMockServers(runningOnly: Boolean, query: String?): List<MockServerSummaryDto> {
+        ensureMocksInitialized()
+        return mockBridge.listMockServers(runningOnly = runningOnly, query = query)
+    }
+
+    override suspend fun getMockServer(idOrName: String): MockServerDetailDto {
+        ensureMocksInitialized()
+        return mockBridge.getMockServer(idOrName)
+    }
+
+    override suspend fun upsertMockServer(input: UpsertMockServerInput): UpsertMockServerResultDto {
+        ensureMocksInitialized()
+        return mockBridge.upsertMockServer(input)
+    }
+
+    override suspend fun patchMockRoute(input: PatchMockRouteInput): UpsertMockServerResultDto {
+        ensureMocksInitialized()
+        return mockBridge.patchMockRoute(input)
+    }
+
+    override suspend fun controlMockServer(input: ControlMockServerInput): ControlMockServerResultDto {
+        ensureMocksInitialized()
+        return mockBridge.controlMockServer(input)
+    }
+
+    override suspend fun deleteMockServer(idOrName: String, confirm: Boolean): DeleteResultDto {
+        ensureMocksInitialized()
+        return mockBridge.deleteMockServer(idOrName, confirm)
+    }
+
+    override suspend fun getMockTraffic(input: GetMockTrafficInput): MockTrafficListDto {
+        ensureMocksInitialized()
+        return mockBridge.getMockTraffic(input)
+    }
+
+    override suspend fun clearMockTraffic(idOrName: String): ClearMockTrafficResultDto {
+        ensureMocksInitialized()
+        return mockBridge.clearMockTraffic(idOrName)
+    }
 }

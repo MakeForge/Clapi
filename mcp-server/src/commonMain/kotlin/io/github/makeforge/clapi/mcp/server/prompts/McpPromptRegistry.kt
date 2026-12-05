@@ -7,7 +7,10 @@ import io.github.makeforge.clapi.core.model.McpPromptArgument
 import io.github.makeforge.clapi.core.model.McpPromptMessage
 import io.github.makeforge.clapi.mcp.server.McpPromptProvider
 import io.github.makeforge.clapi.mcp.server.backend.ExecutionResultDto
+import io.github.makeforge.clapi.mcp.server.backend.GetMockTrafficInput
 import io.github.makeforge.clapi.mcp.server.backend.McpWorkspaceBackend
+import io.github.makeforge.clapi.mcp.server.backend.MockTrafficListDto
+import io.github.makeforge.clapi.mcp.server.backend.SanitizedCollectionDto
 import io.github.makeforge.clapi.mcp.server.backend.SanitizedRequestDto
 import kotlinx.serialization.json.Json
 
@@ -64,6 +67,40 @@ object McpPromptRegistry : McpPromptProvider {
                     name = "targetFolder",
                     description = "Optional target folder path within the collection.",
                     required = false,
+                ),
+            ),
+        ),
+        McpPrompt(
+            name = "create_mock_from_collection",
+            title = "Create HTTP Mock Server from Collection",
+            description = "Inspects a sanitized Clapi collection and the clapiMock v1.0.0 schema to generate, validate, save, and start a matching local HTTP mock server.",
+            arguments = listOf(
+                McpPromptArgument(
+                    name = "collectionId",
+                    description = "Collection UUID or name.",
+                    required = true,
+                ),
+                McpPromptArgument(
+                    name = "mockName",
+                    description = "Optional display name for the new mock server.",
+                    required = false,
+                ),
+                McpPromptArgument(
+                    name = "port",
+                    description = "Optional preferred local port (0 for auto-assign).",
+                    required = false,
+                ),
+            ),
+        ),
+        McpPrompt(
+            name = "mock_unmatched_traffic",
+            title = "Mock Unmatched Incoming Traffic",
+            description = "Inspects unmatched incoming 404 requests captured by a mock server and adds realistic routes via clapi_patch_mock_route.",
+            arguments = listOf(
+                McpPromptArgument(
+                    name = "mockId",
+                    description = "Mock server UUID or name.",
+                    required = true,
                 ),
             ),
         ),
@@ -185,6 +222,87 @@ object McpPromptRegistry : McpPromptProvider {
                                     1. Ensure the target collection/folder `$parentPath` exists (using `clapi_list_tree`, `clapi_manage_collection`, or `clapi_manage_folder` if needed).
                                     2. If the cURL command contains hardcoded secrets, API keys, or bearer tokens, store them as write-only secret variables (`kind: "secret"`) using `clapi_set_variable` and reference them via `{{variableName}}`.
                                     3. Call `clapi_upsert_request` with `parentId: "$parentPath"` and the parsed HTTP method, URL, query parameters, headers, auth configuration, and body.
+                                """.trimIndent()
+                            )
+                        )
+                    )
+                )
+            }
+            "create_mock_from_collection" -> {
+                val collectionId = arguments["collectionId"]?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: throw IllegalArgumentException("Missing required prompt argument 'collectionId'.")
+                val collection = backend.getCollection(collectionId)
+                val schema = backend.getMockSchema()
+                val mockName = arguments["mockName"]?.trim()?.takeIf { it.isNotEmpty() } ?: "${collection.name} Mock"
+                val port = arguments["port"]?.trim()?.toIntOrNull() ?: 0
+                val colJson = json.encodeToString(SanitizedCollectionDto.serializer(), collection)
+
+                McpGetPromptResult(
+                    description = "Create HTTP mock server '$mockName' from collection '${collection.name}'",
+                    messages = listOf(
+                        McpPromptMessage(
+                            role = "user",
+                            content = McpContent(
+                                type = "text",
+                                text = """
+                                    Generate a Clapi HTTP Mock Server named **$mockName** (port `$port`) covering the HTTP requests in collection **${collection.name}**.
+
+                                    ### 1. Sanitized Collection
+                                    ```json
+                                    $colJson
+                                    ```
+
+                                    ### 2. Clapi Mock Template Syntax & Example YAML
+                                    ${schema.templateSyntax}
+
+                                    ```yaml
+                                    ${schema.exampleYaml}
+                                    ```
+
+                                    ### Instructions
+                                    1. Craft a complete `clapiMock: "1.0.0"` YAML document covering the collection's HTTP endpoints with realistic responses using `req.*` and built-in Faker tokens (`{{${'$'}guid}}`, `{{${'$'}randomEmail}}`, etc.).
+                                    2. Dry-run validate with `clapi_upsert_mock_server(yaml=..., validateOnly=true)`.
+                                    3. Save with `clapi_upsert_mock_server(yaml=..., validateOnly=false)` and start it using `clapi_control_mock_server(mockId=..., action="start")`.
+                                """.trimIndent()
+                            )
+                        )
+                    )
+                )
+            }
+            "mock_unmatched_traffic" -> {
+                val mockId = arguments["mockId"]?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: throw IllegalArgumentException("Missing required prompt argument 'mockId'.")
+                val detail = backend.getMockServer(mockId)
+                val unmatched = backend.getMockTraffic(
+                    GetMockTrafficInput(mockId = detail.server.id, limit = 50, unmatchedOnly = true)
+                )
+                val schema = backend.getMockSchema()
+                val unmatchedJson = json.encodeToString(MockTrafficListDto.serializer(), unmatched)
+
+                McpGetPromptResult(
+                    description = "Add missing routes for unmatched traffic on '${detail.server.name}'",
+                    messages = listOf(
+                        McpPromptMessage(
+                            role = "user",
+                            content = McpContent(
+                                type = "text",
+                                text = """
+                                    Inspect the unmatched incoming requests on mock server **${detail.server.name}** (`id=${detail.server.id}`) and add realistic HTTP routes for them using `clapi_patch_mock_route`.
+
+                                    ### 1. Current Mock Server YAML
+                                    ```yaml
+                                    ${detail.rawYaml}
+                                    ```
+
+                                    ### 2. Captured Unmatched Requests (404)
+                                    ```json
+                                    $unmatchedJson
+                                    ```
+
+                                    ### 3. Template Reference
+                                    ${schema.templateSyntax}
+
+                                    For each distinct unmatched `(method, path)` pattern, call `clapi_patch_mock_route(mockId="${detail.server.id}", action="upsert", route=...)` with realistic status codes, headers, and response bodies.
                                 """.trimIndent()
                             )
                         )

@@ -6,11 +6,16 @@ import io.github.makeforge.clapi.core.model.McpResourceContents
 import io.github.makeforge.clapi.core.model.McpResourceTemplate
 import io.github.makeforge.clapi.mcp.server.backend.EnvironmentsOverviewDto
 import io.github.makeforge.clapi.mcp.server.backend.ExecutionResultDto
+import io.github.makeforge.clapi.mcp.server.backend.GetMockTrafficInput
 import io.github.makeforge.clapi.mcp.server.backend.HistoryInspectResultDto
 import io.github.makeforge.clapi.mcp.server.backend.HistoryListResultDto
 import io.github.makeforge.clapi.mcp.server.backend.InspectHistoryInput
 import io.github.makeforge.clapi.mcp.server.backend.ListHistoryInput
 import io.github.makeforge.clapi.mcp.server.backend.McpWorkspaceBackend
+import io.github.makeforge.clapi.mcp.server.backend.MockSchemaResourceDto
+import io.github.makeforge.clapi.mcp.server.backend.MockServerDetailDto
+import io.github.makeforge.clapi.mcp.server.backend.MockServerSummaryDto
+import io.github.makeforge.clapi.mcp.server.backend.MockTrafficListDto
 import io.github.makeforge.clapi.mcp.server.backend.NodeNotFoundException
 import io.github.makeforge.clapi.mcp.server.backend.SanitizedCollectionDto
 import io.github.makeforge.clapi.mcp.server.backend.SanitizedConsoleEntryDto
@@ -60,6 +65,20 @@ object McpResourceRegistry {
             description = "Newest-first summary list of the 25 most recent sanitized request executions across UI, test suite, and MCP runs.",
             mimeType = "application/json",
         ),
+        McpResource(
+            uri = "clapi://mocks",
+            name = "HTTP Mock Servers",
+            title = "Clapi HTTP Mock Servers",
+            description = "Summary list of all local HTTP mock servers with runtime status, bound host/port, endpoint URL, route counts, and storage type.",
+            mimeType = "application/json",
+        ),
+        McpResource(
+            uri = "clapi://mocks/schema",
+            name = "Mock Server YAML Schema",
+            title = "Clapi Mock Server v1.0.0 Schema & Examples",
+            description = "Authoritative Draft-07 JSON Schema, dynamic template/Faker syntax reference, and minimal copyable HTTP mock server YAML example.",
+            mimeType = "application/json",
+        ),
     )
 
     val resourceTemplates: List<McpResourceTemplate> = listOf(
@@ -96,6 +115,20 @@ object McpResourceRegistry {
             name = "Execution History Snapshot",
             title = "Clapi Historical Execution Snapshot",
             description = "Full sanitized request and budgeted response snapshot for a specific historical executionId.",
+            mimeType = "application/json",
+        ),
+        McpResourceTemplate(
+            uriTemplate = "clapi://mocks/{mockId}",
+            name = "Mock Server Definition",
+            title = "Clapi Mock Server YAML & Status",
+            description = "Full YAML definition, runtime status, and validation diagnostics for a mock server by UUID or name.",
+            mimeType = "application/json",
+        ),
+        McpResourceTemplate(
+            uriTemplate = "clapi://mocks/{mockId}/traffic",
+            name = "Mock Server Traffic Log",
+            title = "Clapi Mock Server Incoming Traffic",
+            description = "50 most recent sanitized incoming HTTP requests and responses captured by a mock server.",
             mimeType = "application/json",
         ),
     )
@@ -149,6 +182,26 @@ object McpResourceRegistry {
                 val latest = backend.getLatestResponse(rawId)
                     ?: throw NodeNotFoundException(rawId, "cached response snapshot")
                 json.encodeToString(ExecutionResultDto.serializer(), latest)
+            }
+            trimmed == "clapi://mocks" -> {
+                val mocks = backend.listMockServers()
+                json.encodeToString(ListSerializer(MockServerSummaryDto.serializer()), mocks)
+            }
+            trimmed == "clapi://mocks/schema" -> {
+                val schemaBundle = backend.getMockSchema()
+                json.encodeToString(MockSchemaResourceDto.serializer(), schemaBundle)
+            }
+            trimmed.startsWith("clapi://mocks/") && trimmed.endsWith("/traffic") -> {
+                val rawId = decodeUriParam(
+                    trimmed.removePrefix("clapi://mocks/").removeSuffix("/traffic")
+                )
+                val traffic = backend.getMockTraffic(GetMockTrafficInput(mockId = rawId, limit = 50))
+                json.encodeToString(MockTrafficListDto.serializer(), traffic)
+            }
+            trimmed.startsWith("clapi://mocks/") -> {
+                val rawId = decodeUriParam(trimmed.removePrefix("clapi://mocks/"))
+                val detail = backend.getMockServer(rawId)
+                json.encodeToString(MockServerDetailDto.serializer(), detail)
             }
             else -> throw IllegalArgumentException("Unknown MCP resource URI: '$uri'")
         }

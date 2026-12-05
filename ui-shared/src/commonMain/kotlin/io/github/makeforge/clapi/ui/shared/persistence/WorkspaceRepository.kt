@@ -10,6 +10,9 @@ import io.github.makeforge.clapi.core.model.opencollection.FolderItem
 import io.github.makeforge.clapi.core.model.storage.StorageType
 import io.github.makeforge.clapi.core.storage.history.DefaultExecutionHistoryStore
 import io.github.makeforge.clapi.core.storage.history.ExecutionHistoryStore
+import io.github.makeforge.clapi.core.storage.mockserver.DefaultMockServerRepository
+import io.github.makeforge.clapi.core.storage.mockserver.MockServerRepository
+import io.github.makeforge.clapi.core.model.mockserver.StoredMockServerRecord
 import io.github.makeforge.clapi.core.storage.opencollection.CanonicalCollectionRepository
 import io.github.makeforge.clapi.core.storage.opencollection.CollectionStorageException
 import io.github.makeforge.clapi.core.storage.opencollection.CollectionValidationException
@@ -42,6 +45,7 @@ object WorkspaceRepository {
             if (value is DefaultCanonicalCollectionRepository) {
                 privateStateRepository = PrivateStateRepository(baseDirectory = value.baseDirectory)
                 executionHistoryStore = DefaultExecutionHistoryStore(baseDirectory = value.baseDirectory)
+                mockServerRepository = DefaultMockServerRepository(baseDirectory = value.baseDirectory)
             }
         }
 
@@ -49,6 +53,15 @@ object WorkspaceRepository {
     var executionHistoryStore: ExecutionHistoryStore = DefaultExecutionHistoryStore(
         baseDirectory = (canonicalRepository as? DefaultCanonicalCollectionRepository)?.baseDirectory,
     )
+    var mockServerRepository: MockServerRepository = DefaultMockServerRepository(
+        baseDirectory = (canonicalRepository as? DefaultCanonicalCollectionRepository)?.baseDirectory,
+    )
+
+    val delegatingMockServerRepository: MockServerRepository = object : MockServerRepository {
+        override suspend fun loadAll(): List<StoredMockServerRecord> = mockServerRepository.loadAll()
+        override suspend fun saveAll(records: List<StoredMockServerRecord>) = mockServerRepository.saveAll(records)
+        override suspend fun clear() = mockServerRepository.clear()
+    }
 
     private var lastReportedSaveError: String? = null
 
@@ -60,12 +73,23 @@ object WorkspaceRepository {
     suspend fun saveAsync(state: AppState, ioDispatcher: CoroutineDispatcher): Boolean {
         return try {
             val globalDoc = state.toGlobalOpenCollectionDocument()
+            val mockRecords = state.mockServerManager.records.value
+            val mockLocalStates = mockRecords.mapNotNull { rec ->
+                if (rec.localPortOverride != null || !rec.localEnvironmentOverride.isNullOrBlank()) {
+                    rec.id to MockServerLocalState(
+                        localPortOverride = rec.localPortOverride,
+                        localEnvironmentOverride = rec.localEnvironmentOverride,
+                    )
+                } else null
+            }.toMap()
             val privateState = PrivateWorkspaceState(
                 globalVariables = state.globalVariables
                     .filter { it.key.trim().isNotEmpty() }
                     .map { it.toStoredVariable() },
                 history = state.historyItems.map { it.toStoredHistoryItem() },
                 expandedState = state.collectionExpandedState.toMap(),
+                mockServersExpanded = state.mockServersExpanded,
+                mockLocalStates = mockLocalStates,
             )
             val gitCollections = state.collections.filter {
                 it.isCollection && it.storageType == StorageType.GIT && it.gitRemoteUrl.isNotBlank()
@@ -75,6 +99,12 @@ object WorkspaceRepository {
                 val doc = col.toOpenCollectionDocumentForGitSync(colDir)
                 colDir to doc
             }
+            val gitMockExports = mockRecords
+                .filter { it.storage.type == StorageType.GIT && it.gitRemoteUrl.isNotBlank() }
+                .map { rec ->
+                    val mockDir = state.gitRepositoryManager.getMockServerDirectory(rec.gitRemoteUrl, rec.displayName)
+                    mockDir to rec.rawYaml
+                }
 
             withContext(ioDispatcher) {
                 canonicalRepository.saveGlobalCollection(globalDoc)
@@ -84,9 +114,14 @@ object WorkspaceRepository {
                         writeTextFile("$colDir/collection.opencollection.yaml", yaml)
                     }
                 }
+                for ((mockDir, rawYaml) in gitMockExports) {
+                    runCatching {
+                        writeTextFile("$mockDir/mock.clapi.yaml", rawYaml)
+                    }
+                }
                 privateStateRepository.save(privateState)
             }
-            if (gitExports.isNotEmpty()) {
+            if (gitExports.isNotEmpty() || gitMockExports.isNotEmpty()) {
                 state.refreshAllGitStatusesAsync()
             }
             lastReportedSaveError = null
@@ -111,6 +146,15 @@ object WorkspaceRepository {
                 canonicalRepository.saveGlobalCollection(globalDoc)
             }
             exportGitSyncedCollections(state)
+            exportGitSyncedMockServers(state)
+            val mockLocalStates = state.mockServerManager.records.value.mapNotNull { rec ->
+                if (rec.localPortOverride != null || !rec.localEnvironmentOverride.isNullOrBlank()) {
+                    rec.id to MockServerLocalState(
+                        localPortOverride = rec.localPortOverride,
+                        localEnvironmentOverride = rec.localEnvironmentOverride,
+                    )
+                } else null
+            }.toMap()
             privateStateRepository.save(
                 PrivateWorkspaceState(
                     globalVariables = state.globalVariables
@@ -118,6 +162,8 @@ object WorkspaceRepository {
                         .map { it.toStoredVariable() },
                     history = state.historyItems.map { it.toStoredHistoryItem() },
                     expandedState = state.collectionExpandedState.toMap(),
+                    mockServersExpanded = state.mockServersExpanded,
+                    mockLocalStates = mockLocalStates,
                 )
             )
             lastReportedSaveError = null
@@ -149,6 +195,58 @@ object WorkspaceRepository {
         if (gitCollections.isNotEmpty()) {
             state.refreshAllGitStatusesAsync()
         }
+    }
+
+    fun exportMockServerToGitRepository(state: AppState, record: StoredMockServerRecord): String {
+        val manager = state.gitRepositoryManager
+        val mockDir = manager.getMockServerDirectory(record.gitRemoteUrl, record.displayName)
+        val yamlPath = "$mockDir/mock.clapi.yaml"
+        writeTextFile(yamlPath, record.rawYaml)
+        return yamlPath
+    }
+
+    private fun exportGitSyncedMockServers(state: AppState) {
+        val gitMocks = state.mockServerManager.records.value.filter {
+            it.storage.type == StorageType.GIT && it.gitRemoteUrl.isNotBlank()
+        }
+        for (mock in gitMocks) {
+            runCatching {
+                exportMockServerToGitRepository(state, mock)
+            }
+        }
+        if (gitMocks.isNotEmpty()) {
+            state.refreshAllGitStatusesAsync()
+        }
+    }
+
+    fun reloadMockServersFromGitRepository(state: AppState, remoteUrl: String): Int {
+        val manager = state.gitRepositoryManager
+        val normalizedRemote = remoteUrl.trim()
+        var reloadedCount = 0
+        val currentMocks = state.mockServerManager.records.value
+        for (mock in currentMocks) {
+            if (mock.storage.type == StorageType.GIT && mock.gitRemoteUrl.trim() == normalizedRemote) {
+                val mockDir = manager.getMockServerDirectory(mock.gitRemoteUrl, mock.displayName)
+                val yamlPath = "$mockDir/mock.clapi.yaml"
+                if (fileExists(yamlPath)) {
+                    runCatching {
+                        val content = readTextFile(yamlPath)
+                        if (content != mock.rawYaml) {
+                            val result = runBlocking {
+                                state.mockServerManager.updateYaml(
+                                    idOrName = mock.id,
+                                    rawYaml = content,
+                                    persistEvenIfInvalid = true,
+                                )
+                            }
+                            state.syncMockServerTabNames(mock.id, result.record.displayName)
+                            reloadedCount++
+                        }
+                    }
+                }
+            }
+        }
+        return reloadedCount
     }
 
     fun reloadCollectionsFromGitRepository(state: AppState, remoteUrl: String) {
@@ -205,6 +303,8 @@ object WorkspaceRepository {
         runCatching {
             val globalDoc = runBlocking { canonicalRepository.loadGlobalCollection() }
             val privateState = privateStateRepository.load()
+            // Always load standalone mock servers from mock-servers.json even if no collections exist yet
+            val loadedMocks = runCatching { runBlocking { state.mockServerManager.load() } }.getOrDefault(emptyList())
             if (globalDoc == null && privateState == null) return
 
             if (globalDoc != null) {
@@ -291,6 +391,28 @@ object WorkspaceRepository {
 
                 state.collectionExpandedState.clear()
                 state.collectionExpandedState.putAll(privateState.expandedState)
+                privateState.mockServersExpanded?.let {
+                    state.mockServersExpanded = it
+                    state.settings.mockServersExpanded = it
+                }
+            }
+
+            // Apply any machine-local mock server overrides persisted in private-state.json
+            runCatching {
+                val localOverrides = privateState?.mockLocalStates.orEmpty()
+                if (localOverrides.isNotEmpty()) {
+                    runBlocking {
+                        loadedMocks.forEach { rec ->
+                            localOverrides[rec.id]?.let { ov ->
+                                state.mockServerManager.updateLocalOverrides(
+                                    idOrName = rec.id,
+                                    localPortOverride = ov.localPortOverride,
+                                    localEnvironmentOverride = ov.localEnvironmentOverride,
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             // Initialize bounded ExecutionHistoryStore with user's persisted retention policy

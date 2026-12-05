@@ -108,5 +108,20 @@ object TokenColorRegistry {
                 else                  -> SyntaxColors.plain
             }
         }
+
+        register(LanguageMode.YAML) { type ->
+            when (type) {
+                TokenType.PROPERTY    -> SyntaxColors.jsonKey
+                TokenType.STRING      -> SyntaxColors.jsonString
+                TokenType.NUMBER      -> SyntaxColors.jsonNumber
+                TokenType.KEYWORD     -> SyntaxColors.jsonBoolean
+                TokenType.VALUE       -> SyntaxColors.gqlDirective
+                TokenType.OPERATOR    -> SyntaxColors.jsOperator
+                TokenType.PUNCTUATION -> SyntaxColors.jsonBrace
+                TokenType.COMMENT     -> SyntaxColors.jsComment
+                TokenType.ERROR       -> Color(0xFFFF6B6B)
+                else                  -> SyntaxColors.plain
+            }
+        }
     }
 }

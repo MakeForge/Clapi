@@ -59,6 +59,7 @@ object SyntaxHighlighterRegistry {
             LanguageMode.HTML,
             LanguageMode.JAVASCRIPT,
             LanguageMode.GRAPHQL,
+            LanguageMode.YAML,
         ).forEach { register(it) }
     }
 

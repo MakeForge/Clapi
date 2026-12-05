@@ -93,10 +93,18 @@ data class StoredHistoryItem(
 )
 
 @Serializable
+data class MockServerLocalState(
+    val localPortOverride: Int? = null,
+    val localEnvironmentOverride: String? = null,
+)
+
+@Serializable
 data class PrivateWorkspaceState(
     val globalVariables: List<StoredVariable> = emptyList(),
     val history: List<StoredHistoryItem> = emptyList(),
     val expandedState: Map<String, Boolean> = emptyMap(),
+    val mockServersExpanded: Boolean? = null,
+    val mockLocalStates: Map<String, MockServerLocalState> = emptyMap(),
 )
 
 fun MutableKeyValue.toStoredVariable(): StoredVariable =

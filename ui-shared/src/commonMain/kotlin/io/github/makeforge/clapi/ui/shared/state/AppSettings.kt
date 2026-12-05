@@ -61,6 +61,7 @@ class AppSettings {
             copy.maxRedirects = maxRedirectsOverride ?: base.maxRedirects
             copy.collectionsExpanded = base.collectionsExpanded
             copy.environmentsExpanded = base.environmentsExpanded
+            copy.mockServersExpanded = base.mockServersExpanded
             copy.httpProxy = base.httpProxy
             copy.httpsProxy = base.httpsProxy
             copy.proxyEnabled = base.proxyEnabled
@@ -109,6 +110,7 @@ class AppSettings {
     // Sidebar
     var collectionsExpanded  by mutableStateOf(false)
     var environmentsExpanded by mutableStateOf(false)
+    var mockServersExpanded  by mutableStateOf(false)
 
     // Proxy
     var httpProxy            by mutableStateOf("")

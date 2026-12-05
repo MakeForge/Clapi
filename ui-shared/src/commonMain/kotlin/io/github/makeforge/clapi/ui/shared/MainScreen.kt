@@ -78,6 +78,8 @@ import io.github.makeforge.clapi.ui.shared.components.WebSocketRequestEditor
 import io.github.makeforge.clapi.ui.shared.components.executor.saveRequest
 import io.github.makeforge.clapi.ui.shared.components.executor.sendRequest
 import io.github.makeforge.clapi.ui.shared.components.history.HistorySnapshotView
+import io.github.makeforge.clapi.ui.shared.components.mockserver.MockServerEditor
+import io.github.makeforge.clapi.ui.shared.components.mockserver.MockServerStorageDialog
 import io.github.makeforge.clapi.ui.shared.components.sidebar.Sidebar
 import io.github.makeforge.clapi.ui.shared.components.sidebar.renameFolderInCollections
 import io.github.makeforge.clapi.ui.shared.i18n.Strings
@@ -151,7 +153,7 @@ fun MainScreen(
         snapshotFlow {
             with(state.settings) {
                 "$autoSaveRequests|$confirmBeforeDelete|$defaultTimeoutSec|$snackbarAutoDismissSec|${theme.name}" +
-                    "|${responseLayout.name}|${language.name}|$requestTimeoutSec|$followRedirects|$collectionsExpanded|$environmentsExpanded|$proxyEnabled|$httpProxy|$httpsProxy|$allowJson5InJsonBodies|$showEditorPositionIndicator" +
+                    "|${responseLayout.name}|${language.name}|$requestTimeoutSec|$followRedirects|$collectionsExpanded|$environmentsExpanded|$mockServersExpanded|$proxyEnabled|$httpProxy|$httpsProxy|$allowJson5InJsonBodies|$showEditorPositionIndicator" +
                     "|$environmentDialogWidthDp|$environmentDialogHeightDp" +
                     "|$vaultProviderType|$vaultServerUrl|$vaultMountPath|$vaultNamespace|$vaultToken" +
                     "|${state.selectedEnvironment?.name ?: ""}"
@@ -306,6 +308,13 @@ fun MainScreen(
                 )
             }
         } }
+        state.showMockServerStorageDialogForId?.let { mockStorageId ->
+            MockServerStorageDialog(
+                mockId = mockStorageId,
+                state = state,
+                onDismiss = { state.showMockServerStorageDialogForId = null },
+            )
+        }
         // Alerts always sit above feature dialogs.
         state.dialogs.alerts.forEach { alert -> key(alert) {
             when (alert) {
@@ -421,7 +430,18 @@ private fun ColumnScope.HttpWorkspaceContent(
                             val targetTab = state.openTabs.firstOrNull { it.id == tabId }
                             val oldName = targetTab?.name ?: ""
                             if (trimmed != oldName) {
-                                when (targetTab?.kind) {
+                                if (targetTab?.isMockServerTab == true) {
+                                    val mockId = targetTab.mockServerId!!
+                                    scope.launch(ioDispatcher) {
+                                        runCatching { state.mockServerManager.rename(mockId, trimmed) }
+                                            .onSuccess { res ->
+                                                withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                                    state.syncMockServerTabNames(mockId, res.record.displayName)
+                                                }
+                                                WorkspaceRepository.save(state)
+                                            }
+                                    }
+                                } else when (targetTab?.kind) {
                                     RequestKind.COLLECTION -> {
                                         val actualNewName = state.renameCollection(tabId, trimmed)
                                         io.github.makeforge.clapi.ui.shared.state.UndoableWorkspaceActions.showRenamedItemSnackbar(
@@ -536,6 +556,14 @@ private fun ColumnScope.HttpWorkspaceContent(
                         if (tab.isHistorySnapshotTab) {
                             key(tab.id) {
                                 HistorySnapshotView(
+                                    tab = tab,
+                                    state = state,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                        } else if (tab.isMockServerTab) {
+                            key(tab.id) {
+                                MockServerEditor(
                                     tab = tab,
                                     state = state,
                                     modifier = Modifier.fillMaxSize(),

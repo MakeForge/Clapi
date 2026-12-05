@@ -4,7 +4,7 @@ package io.github.makeforge.clapi.editor.core
 import io.github.makeforge.clapi.core.model.opencollection.VariableType
 
 enum class LanguageMode {
-    PLAIN_TEXT, JSON, XML, HTML, JAVASCRIPT, GRAPHQL;
+    PLAIN_TEXT, JSON, XML, HTML, JAVASCRIPT, GRAPHQL, YAML;
 
     companion object {
         fun fromContentType(contentType: String?): LanguageMode {
@@ -12,6 +12,7 @@ enum class LanguageMode {
             return when {
                 "json" in type                              -> JSON
                 "graphql" in type                           -> GRAPHQL
+                "yaml" in type || "yml" in type             -> YAML
                 "xml" in type                               -> XML
                 "html" in type || "text/html" in type       -> HTML
                 "javascript" in type || "ecmascript" in type || "js" in type -> JAVASCRIPT
