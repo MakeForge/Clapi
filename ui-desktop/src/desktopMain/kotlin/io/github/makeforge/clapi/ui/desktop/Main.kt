@@ -249,9 +249,31 @@ fun main(args: Array<String>) {
                 it.sidebarSearchQuery = ""
                 // Link restored tabs to sidebar: highlight + expand ancestors
                 it.syncSidebarToActiveTab()
-                // Start embedded MCP server if enabled in settings
-                it.embeddedMcpServerController.applySettings()
                 UiLogDispatcher.bind(it.diagnostics)
+            }
+        }
+
+        // Start embedded MCP server off the UI thread with short bind retry so quick
+        // close-and-reopen cycles never fail with a transient "Address already in use".
+        LaunchedEffect(state) {
+            withContext(Dispatchers.IO) {
+                state.embeddedMcpServerController.applySettings(
+                    maxBindAttempts = 10,
+                    bindRetryDelayMs = 150L,
+                )
+            }
+        }
+
+        // Ensure the embedded MCP server port is always released on JVM termination.
+        DisposableEffect(state) {
+            val shutdownHook = Thread(
+                { runCatching { state.embeddedMcpServerController.stop() } },
+                "clapi-mcp-shutdown-hook",
+            )
+            runCatching { Runtime.getRuntime().addShutdownHook(shutdownHook) }
+            onDispose {
+                runCatching { Runtime.getRuntime().removeShutdownHook(shutdownHook) }
+                runCatching { state.embeddedMcpServerController.stop() }
             }
         }
 
@@ -265,14 +287,19 @@ fun main(args: Array<String>) {
         var exitPending by remember { mutableStateOf(false) }
         if (exitPending) {
             LaunchedEffect(Unit) {
-                withContext(Dispatchers.IO) {
-                    TabsRepository.save(state)
-                    WorkspaceRepository.save(state)
+                try {
+                    withContext(Dispatchers.IO) {
+                        // Release the MCP server port immediately before saving workspace state.
+                        runCatching { state.embeddedMcpServerController.stop() }
+                        runCatching { TabsRepository.save(state) }
+                        runCatching { WorkspaceRepository.save(state) }
+                    }
+                    UiLogDispatcher.unbind()
+                    runCatching { state.disposeAndAwait() }
+                    LogDirectoryConfigurator.shutdown()
+                } finally {
+                    exitApplication()
                 }
-                UiLogDispatcher.unbind()
-                state.disposeAndAwait()
-                LogDirectoryConfigurator.shutdown()
-                exitApplication()
             }
         }
 
@@ -370,6 +397,7 @@ fun main(args: Array<String>) {
                                     throwable = throwable,
                                     onRestart = {
                                         activeCrash = null
+                                        runCatching { state.embeddedMcpServerController.stop() }
                                         GlobalCrashHandler.restartApplication()
                                     },
                                     secretValues = io.github.makeforge.clapi.ui.shared.components.executor.SecretLogRedactor.collectSecretValues(state),

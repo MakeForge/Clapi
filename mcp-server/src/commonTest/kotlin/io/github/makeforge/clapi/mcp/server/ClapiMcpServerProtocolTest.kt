@@ -9,25 +9,35 @@ import io.github.makeforge.clapi.core.model.McpListToolsResult
 import io.github.makeforge.clapi.mcp.server.backend.HeadlessWorkspaceBackend
 import io.github.makeforge.clapi.mcp.server.backend.ManageCollectionInput
 import io.github.makeforge.clapi.mcp.server.backend.UpsertRequestInput
+import io.github.makeforge.clapi.mcp.server.transport.KtorMcpServerHost
 import io.github.makeforge.clapi.mcp.server.transport.StdioMcpServerRunner
 import io.github.makeforge.clapi.mcp.server.transport.installClapiMcpRoutes
 import io.ktor.client.request.delete
+import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.server.routing.routing
 import io.ktor.server.testing.testApplication
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.net.HttpURLConnection
+import java.net.URI
 import java.nio.charset.StandardCharsets
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -195,5 +205,149 @@ class ClapiMcpServerProtocolTest {
             setBody("""{"jsonrpc":"2.0","id":3,"method":"ping"}""")
         }
         assertEquals(HttpStatusCode.NotFound, afterDelResp.status)
+    }
+
+    @Test
+    fun `negotiates 2025-03-26 protocol version when requested by Streamable HTTP clients`() = runTest {
+        val server = ClapiMcpServer(backend = HeadlessWorkspaceBackend())
+        val resp = server.handleJsonRpc(
+            """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26"}}"""
+        )
+        val initRes = json.decodeFromJsonElement(McpInitializeResult.serializer(), resp!!["result"]!!)
+        assertEquals("2025-03-26", initRes.protocolVersion)
+    }
+
+    @Test
+    fun `all tool inputSchemas define items on every array property for strict validators`() {
+        val server = ClapiMcpServer(backend = HeadlessWorkspaceBackend())
+        val violations = mutableListOf<String>()
+
+        fun audit(toolName: String, element: JsonElement, path: String) {
+            when (element) {
+                is JsonObject -> {
+                    val type = (element["type"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                    if (type == "array" && element["items"] == null) {
+                        violations.add("$toolName$path")
+                    }
+                    element.forEach { (k, v) -> audit(toolName, v, "$path.$k") }
+                }
+                is JsonArray -> element.forEachIndexed { idx, v -> audit(toolName, v, "$path[$idx]") }
+                else -> Unit
+            }
+        }
+
+        server.allTools().forEach { tool ->
+            audit(tool.name, tool.inputSchema, "")
+        }
+
+        assertEquals(
+            emptyList(),
+            violations,
+            "Every array property in MCP tool schemas must declare 'items', missing on: $violations",
+        )
+    }
+
+    @Test
+    fun `POST mcp supports JSON-RPC batch arrays and GET mcp flushes SSE headers immediately`() {
+        val host = KtorMcpServerHost(
+            mcpServer = ClapiMcpServer(backend = HeadlessWorkspaceBackend()),
+            host = "127.0.0.1",
+            requestedPort = 0,
+        )
+        host.start()
+        try {
+            // 1. Initialize with 2025-03-26
+            val initConn = (URI.create(host.endpointUrl).toURL().openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                doOutput = true
+                connectTimeout = 2000
+                readTimeout = 2000
+                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("Accept", "application/json, text/event-stream")
+                outputStream.use {
+                    it.write(
+                        """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26"}}"""
+                            .toByteArray(StandardCharsets.UTF_8)
+                    )
+                }
+            }
+            assertEquals(200, initConn.responseCode)
+            val sessionId = initConn.getHeaderField("Mcp-Session-Id")
+            assertNotNull(sessionId)
+            val initBody = initConn.inputStream.bufferedReader().readText()
+            assertEquals("2025-03-26", json.parseToJsonElement(initBody).jsonObject["result"]!!.jsonObject["protocolVersion"]!!.jsonPrimitive.content)
+            initConn.disconnect()
+
+            // 2. GET /mcp must flush HTTP 200 + text/event-stream response headers immediately (not hang)
+            val sseConn = (URI.create(host.endpointUrl).toURL().openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 2000
+                readTimeout = 2000
+                setRequestProperty("Accept", "text/event-stream")
+                setRequestProperty("Mcp-Session-Id", sessionId)
+            }
+            try {
+                assertEquals(200, sseConn.responseCode)
+                assertTrue(
+                    sseConn.contentType.orEmpty().startsWith("text/event-stream"),
+                    "Expected text/event-stream content-type, got ${sseConn.contentType}",
+                )
+            } finally {
+                sseConn.disconnect()
+            }
+
+            // 3. POST /mcp supports JSON-RPC batch array
+            val batchConn = (URI.create(host.endpointUrl).toURL().openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                doOutput = true
+                connectTimeout = 2000
+                readTimeout = 2000
+                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("Accept", "application/json, text/event-stream")
+                setRequestProperty("Mcp-Session-Id", sessionId)
+                outputStream.use {
+                    it.write(
+                        """[{"jsonrpc":"2.0","id":10,"method":"ping"},{"jsonrpc":"2.0","method":"notifications/initialized"}]"""
+                            .toByteArray(StandardCharsets.UTF_8)
+                    )
+                }
+            }
+            assertEquals(200, batchConn.responseCode)
+            val batchJson = json.parseToJsonElement(batchConn.inputStream.bufferedReader().readText()).jsonArray
+            assertEquals(1, batchJson.size)
+            assertEquals("10", batchJson[0].jsonObject["id"]!!.jsonPrimitive.content)
+            batchConn.disconnect()
+
+            // 4. Stopping host while an SSE connection is open unbinds quickly and allows immediate rebind on the same port
+            val boundPort = host.actualPort
+            val activeSse = (URI.create(host.endpointUrl).toURL().openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 2000
+                readTimeout = 5000
+                setRequestProperty("Accept", "text/event-stream")
+                setRequestProperty("Mcp-Session-Id", sessionId)
+            }
+            assertEquals(200, activeSse.responseCode)
+
+            val stopStart = System.currentTimeMillis()
+            host.stop()
+            val stopElapsedMs = System.currentTimeMillis() - stopStart
+            activeSse.disconnect()
+            assertTrue(stopElapsedMs < 900, "Expected host.stop() to close SSE streams promptly, took ${stopElapsedMs}ms")
+
+            val rebindHost = KtorMcpServerHost(
+                mcpServer = ClapiMcpServer(backend = HeadlessWorkspaceBackend()),
+                host = "127.0.0.1",
+                requestedPort = boundPort,
+            )
+            try {
+                rebindHost.start()
+                assertEquals(boundPort, rebindHost.actualPort)
+            } finally {
+                rebindHost.stop()
+            }
+        } finally {
+            host.stop()
+        }
     }
 }

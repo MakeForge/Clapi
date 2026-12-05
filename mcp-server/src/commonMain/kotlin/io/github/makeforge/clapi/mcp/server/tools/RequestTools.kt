@@ -107,10 +107,29 @@ object RequestTools {
                     put("queryParams", buildJsonObject {
                         put("type", "array")
                         put("description", "Query parameter entries [{key, value, enabled, description}].")
+                        put("items", buildJsonObject {
+                            put("type", "object")
+                            put("properties", buildJsonObject {
+                                put("key", buildJsonObject { put("type", "string") })
+                                put("value", buildJsonObject { put("type", "string") })
+                                put("enabled", buildJsonObject { put("type", "boolean") })
+                                put("description", buildJsonObject { put("type", "string") })
+                            })
+                        })
                     })
                     put("headers", buildJsonObject {
                         put("type", "array")
                         put("description", "Header entries [{key, value, enabled, secret, description}].")
+                        put("items", buildJsonObject {
+                            put("type", "object")
+                            put("properties", buildJsonObject {
+                                put("key", buildJsonObject { put("type", "string") })
+                                put("value", buildJsonObject { put("type", "string") })
+                                put("enabled", buildJsonObject { put("type", "boolean") })
+                                put("secret", buildJsonObject { put("type", "boolean") })
+                                put("description", buildJsonObject { put("type", "string") })
+                            })
+                        })
                     })
                     put("auth", buildJsonObject {
                         put("type", "object")
@@ -127,10 +146,30 @@ object RequestTools {
                     put("formDataEntries", buildJsonObject {
                         put("type", "array")
                         put("description", "Multipart form-data or urlencoded rows [{key, type: TEXT|FILE, value, description, enabled}].")
+                        put("items", buildJsonObject {
+                            put("type", "object")
+                            put("properties", buildJsonObject {
+                                put("key", buildJsonObject { put("type", "string") })
+                                put("type", buildJsonObject { put("type", "string") })
+                                put("value", buildJsonObject { put("type", "string") })
+                                put("description", buildJsonObject { put("type", "string") })
+                                put("enabled", buildJsonObject { put("type", "boolean") })
+                            })
+                        })
                     })
                     put("variables", buildJsonObject {
                         put("type", "array")
                         put("description", "Request-scoped variables [{key, value, kind, variableType, enabled}].")
+                        put("items", buildJsonObject {
+                            put("type", "object")
+                            put("properties", buildJsonObject {
+                                put("key", buildJsonObject { put("type", "string") })
+                                put("value", buildJsonObject { put("type", "string") })
+                                put("kind", buildJsonObject { put("type", "string") })
+                                put("variableType", buildJsonObject { put("type", "string") })
+                                put("enabled", buildJsonObject { put("type", "boolean") })
+                            })
+                        })
                     })
                     put("preRequestScript", buildJsonObject {
                         put("type", "string")

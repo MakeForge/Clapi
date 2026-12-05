@@ -99,6 +99,16 @@ object WorkspaceTools {
                     put("headers", buildJsonObject {
                         put("type", "array")
                         put("description", "Optional collection-level default headers [{key, value, enabled, secret, description}].")
+                        put("items", buildJsonObject {
+                            put("type", "object")
+                            put("properties", buildJsonObject {
+                                put("key", buildJsonObject { put("type", "string") })
+                                put("value", buildJsonObject { put("type", "string") })
+                                put("enabled", buildJsonObject { put("type", "boolean") })
+                                put("secret", buildJsonObject { put("type", "boolean") })
+                                put("description", buildJsonObject { put("type", "string") })
+                            })
+                        })
                     })
                     put("preRequestScript", buildJsonObject {
                         put("type", "string")
@@ -111,10 +121,25 @@ object WorkspaceTools {
                     put("protoFiles", buildJsonObject {
                         put("type", "array")
                         put("description", "Optional collection-level .proto files [{path, syncToGit}].")
+                        put("items", buildJsonObject {
+                            put("type", "object")
+                            put("properties", buildJsonObject {
+                                put("path", buildJsonObject { put("type", "string") })
+                                put("syncToGit", buildJsonObject { put("type", "boolean") })
+                            })
+                        })
                     })
                     put("importPaths", buildJsonObject {
                         put("type", "array")
                         put("description", "Optional collection-level protobuf import paths [{path, enabled, syncToGit}].")
+                        put("items", buildJsonObject {
+                            put("type", "object")
+                            put("properties", buildJsonObject {
+                                put("path", buildJsonObject { put("type", "string") })
+                                put("enabled", buildJsonObject { put("type", "boolean") })
+                                put("syncToGit", buildJsonObject { put("type", "boolean") })
+                            })
+                        })
                     })
                     put("confirm", buildJsonObject {
                         put("type", "boolean")
@@ -158,6 +183,16 @@ object WorkspaceTools {
                     put("headers", buildJsonObject {
                         put("type", "array")
                         put("description", "Optional folder-level default headers [{key, value, enabled, secret, description}].")
+                        put("items", buildJsonObject {
+                            put("type", "object")
+                            put("properties", buildJsonObject {
+                                put("key", buildJsonObject { put("type", "string") })
+                                put("value", buildJsonObject { put("type", "string") })
+                                put("enabled", buildJsonObject { put("type", "boolean") })
+                                put("secret", buildJsonObject { put("type", "boolean") })
+                                put("description", buildJsonObject { put("type", "string") })
+                            })
+                        })
                     })
                     put("preRequestScript", buildJsonObject {
                         put("type", "string")

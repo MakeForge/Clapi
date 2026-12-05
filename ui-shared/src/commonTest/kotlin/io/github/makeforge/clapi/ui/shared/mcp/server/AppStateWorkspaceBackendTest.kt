@@ -12,10 +12,13 @@ import io.github.makeforge.clapi.ui.shared.persistence.WorkspaceRepository
 import io.github.makeforge.clapi.ui.shared.state.AppState
 import io.github.makeforge.clapi.ui.shared.state.CollectionNode
 import kotlinx.coroutines.test.runTest
+import java.net.InetAddress
+import java.net.ServerSocket
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class AppStateWorkspaceBackendTest {
@@ -113,6 +116,30 @@ class AppStateWorkspaceBackendTest {
         } finally {
             WorkspaceRepository.canonicalRepository = previousRepo
             tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `embedded MCP server retries bind when previous owner releases port shortly after startup`() = runTest {
+        val blocker = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))
+        val port = blocker.localPort
+        val appState = AppState(openDefaultTab = false)
+        val controller = appState.embeddedMcpServerController
+        val releaser = Thread {
+            Thread.sleep(180)
+            runCatching { blocker.close() }
+        }
+        try {
+            releaser.start()
+            val started = controller.start(port = port, maxBindAttempts = 8, bindRetryDelayMs = 80L)
+            assertTrue(started, "Expected bind retry to succeed once blocker closed, lastError=${controller.lastError}")
+            assertTrue(controller.isRunning)
+            assertEquals(port, controller.activePort)
+            assertNull(controller.lastError)
+        } finally {
+            runCatching { blocker.close() }
+            releaser.join(2000)
+            appState.disposeAndAwait()
         }
     }
 }

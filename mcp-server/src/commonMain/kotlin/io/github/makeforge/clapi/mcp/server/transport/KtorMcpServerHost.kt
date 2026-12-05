@@ -21,9 +21,11 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.options
 import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
+import io.netty.channel.ChannelOption
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -44,6 +46,7 @@ class KtorMcpServerHost(
     val requestedPort: Int = 3333,
 ) {
     private var engine: EmbeddedServer<*, *>? = null
+    private val sseChannels = ConcurrentHashMap<String, Channel<String>>()
 
     @Volatile
     var actualPort: Int = requestedPort
@@ -67,45 +70,75 @@ class KtorMcpServerHost(
             connectionGroupSize = 1
             workerGroupSize = 2
             callGroupSize = 4
+            configureBootstrap = {
+                option(ChannelOption.SO_REUSEADDR, true)
+            }
         }) {
             routing {
-                installClapiMcpRoutes(mcpServer)
+                installClapiMcpRoutes(mcpServer, sseChannels)
             }
         }
-        srv.start(wait = false)
-        val resolved = runCatching {
-            runBlocking { srv.engine.resolvedConnectors().firstOrNull()?.port }
-        }.getOrNull()
-        actualPort = resolved ?: requestedPort
-        engine = srv
+        try {
+            srv.start(wait = false)
+            val resolved = runCatching {
+                runBlocking { srv.engine.resolvedConnectors().firstOrNull()?.port }
+            }.getOrNull()
+            actualPort = resolved ?: requestedPort
+            engine = srv
+        } catch (e: Throwable) {
+            runCatching { srv.stop(0, 0, TimeUnit.MILLISECONDS) }
+            throw e
+        }
     }
 
     @Synchronized
-    fun stop(gracePeriodMillis: Long = 200, timeoutMillis: Long = 1000) {
+    fun stop(gracePeriodMillis: Long = 100, timeoutMillis: Long = 500) {
         val current = engine ?: return
         engine = null
+        // Close all open SSE streams first so Netty shuts down immediately instead of waiting for timeoutMillis.
+        val channels = sseChannels.values.toList()
+        sseChannels.clear()
+        channels.forEach { ch -> runCatching { ch.close() } }
         runCatching {
             current.stop(gracePeriodMillis, timeoutMillis, TimeUnit.MILLISECONDS)
         }
     }
 }
 
-fun Route.installClapiMcpRoutes(mcpServer: ClapiMcpServer) {
+fun Route.installClapiMcpRoutes(
+    mcpServer: ClapiMcpServer,
+    sseChannels: ConcurrentHashMap<String, Channel<String>> = ConcurrentHashMap(),
+) {
     val eventIds = AtomicInteger(1)
-    val sseChannels = ConcurrentHashMap<String, Channel<String>>()
     val lenientJson = Json { ignoreUnknownKeys = true; isLenient = true }
 
     fun ApplicationCall.applyMcpCors() {
         response.header("Access-Control-Allow-Origin", "*")
         response.header("Access-Control-Allow-Headers", "*")
         response.header("Access-Control-Allow-Methods", "GET,POST,DELETE,OPTIONS")
-        response.header("Access-Control-Expose-Headers", "Mcp-Session-Id")
+        response.header("Access-Control-Expose-Headers", "Mcp-Session-Id, MCP-Protocol-Version")
     }
 
     fun formatSseFrame(data: String, id: Int, event: String = "message"): String = buildString {
         append("id: ").append(id).append('\n')
         if (event != "message") append("event: ").append(event).append('\n')
         append("data: ").append(data).append("\n\n")
+    }
+
+    fun containsInitialize(body: String): Boolean = runCatching {
+        when (val elem = lenientJson.parseToJsonElement(body)) {
+            is JsonObject -> (elem["method"] as? JsonPrimitive)?.contentOrNull == "initialize"
+            is JsonArray -> elem.any { item ->
+                (item as? JsonObject)?.get("method")?.let { (it as? JsonPrimitive)?.contentOrNull } == "initialize"
+            }
+            else -> false
+        }
+    }.getOrDefault(false)
+
+    fun hasSuccessResult(payload: kotlinx.serialization.json.JsonElement?): Boolean = when (payload) {
+        is JsonObject -> payload["result"] != null
+        is JsonArray -> payload.any { (it as? JsonObject)?.get("result") != null }
+        else -> false
     }
 
     options("/mcp") {
@@ -130,38 +163,57 @@ fun Route.installClapiMcpRoutes(mcpServer: ClapiMcpServer) {
         }
         val body = call.receiveText()
         val session = mcpServer.getOrCreateSession(sessionHeader)
-        val responseObj = mcpServer.handleJsonRpc(body, session)
+        val responsePayload = mcpServer.handleJsonRpcPayload(body, session)
 
-        val method = runCatching {
-            (lenientJson.parseToJsonElement(body) as? JsonObject)?.get("method")
-                ?.let { (it as? JsonPrimitive)?.contentOrNull }
-        }.getOrNull()
-
-        if (method == "initialize" && responseObj?.get("result") != null) {
+        if (containsInitialize(body) && hasSuccessResult(responsePayload)) {
             call.response.header("Mcp-Session-Id", session.id)
         }
 
-        if (responseObj == null) {
+        if (responsePayload == null) {
             call.respond(HttpStatusCode.Accepted)
         } else {
-            call.respondText(responseObj.toString(), ContentType.Application.Json)
+            val accept = call.request.header(HttpHeaders.Accept).orEmpty()
+            val sseOnly = accept.contains("text/event-stream", ignoreCase = true) &&
+                !accept.contains("application/json", ignoreCase = true) &&
+                !accept.contains("*/*")
+            if (sseOnly) {
+                call.response.header(HttpHeaders.CacheControl, "no-cache")
+                call.respondText(
+                    text = formatSseFrame(responsePayload.toString(), eventIds.getAndIncrement()),
+                    contentType = ContentType.parse("text/event-stream"),
+                )
+            } else {
+                call.respondText(responsePayload.toString(), ContentType.Application.Json)
+            }
         }
     }
 
     get("/mcp") {
         call.applyMcpCors()
         val sessionHeader = call.request.header("Mcp-Session-Id")
-        val session = sessionHeader?.let { mcpServer.sessions[it] }
-        if (session == null) {
+        if (sessionHeader.isNullOrBlank()) {
             call.respond(HttpStatusCode.MethodNotAllowed, "GET SSE requires active Mcp-Session-Id")
+            return@get
+        }
+        val session = mcpServer.sessions[sessionHeader]
+        if (session == null) {
+            call.respond(HttpStatusCode.NotFound, "Unknown MCP session")
             return@get
         }
         val channel = sseChannels.getOrPut(session.id) { Channel(Channel.UNLIMITED) }
         call.response.header(HttpHeaders.CacheControl, "no-cache")
         call.respondTextWriter(contentType = ContentType.parse("text/event-stream")) {
-            for (frame in channel) {
-                write(frame)
-                flush()
+            // Immediately flush an SSE comment so Ktor Netty commits HTTP 200 + text/event-stream
+            // headers right away instead of hanging clients waiting for response headers.
+            write(": connected\n\n")
+            flush()
+            try {
+                for (frame in channel) {
+                    write(frame)
+                    flush()
+                }
+            } finally {
+                sseChannels.remove(session.id, channel)
             }
         }
     }
@@ -186,9 +238,13 @@ fun Route.installClapiMcpRoutes(mcpServer: ClapiMcpServer) {
         call.respondTextWriter(contentType = ContentType.parse("text/event-stream")) {
             write("event: endpoint\ndata: /mcp/messages?sessionId=${session.id}\n\n")
             flush()
-            for (frame in channel) {
-                write(frame)
-                flush()
+            try {
+                for (frame in channel) {
+                    write(frame)
+                    flush()
+                }
+            } finally {
+                sseChannels.remove(session.id, channel)
             }
         }
     }

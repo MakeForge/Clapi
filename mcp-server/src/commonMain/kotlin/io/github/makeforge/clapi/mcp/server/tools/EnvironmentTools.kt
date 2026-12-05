@@ -97,6 +97,18 @@ object EnvironmentTools {
                     put("externalSecrets", buildJsonObject {
                         put("type", "array")
                         put("description", "Optional external secret declarations [{name, providerType, path, url, targetField, customFilters, enabled}].")
+                        put("items", buildJsonObject {
+                            put("type", "object")
+                            put("properties", buildJsonObject {
+                                put("name", buildJsonObject { put("type", "string") })
+                                put("providerType", buildJsonObject { put("type", "string") })
+                                put("path", buildJsonObject { put("type", "string") })
+                                put("url", buildJsonObject { put("type", "string") })
+                                put("targetField", buildJsonObject { put("type", "string") })
+                                put("customFilters", buildJsonObject { put("type", "string") })
+                                put("enabled", buildJsonObject { put("type", "boolean") })
+                            })
+                        })
                     })
                 })
             },
@@ -198,6 +210,14 @@ object EnvironmentTools {
                     put("dynamicParameters", buildJsonObject {
                         put("type", "array")
                         put("description", "Declared parameters [{name, defaultValue, description}] when kind='dynamic'.")
+                        put("items", buildJsonObject {
+                            put("type", "object")
+                            put("properties", buildJsonObject {
+                                put("name", buildJsonObject { put("type", "string") })
+                                put("defaultValue", buildJsonObject { put("type", "string") })
+                                put("description", buildJsonObject { put("type", "string") })
+                            })
+                        })
                     })
                 })
             },

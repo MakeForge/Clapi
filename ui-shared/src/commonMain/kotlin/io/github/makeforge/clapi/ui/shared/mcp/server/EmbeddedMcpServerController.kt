@@ -35,27 +35,41 @@ class EmbeddedMcpServerController(
         get() = "http://127.0.0.1:$activePort/mcp"
 
     @Synchronized
-    fun start(port: Int = appState.settings.mcpServerPort): Boolean {
+    fun start(
+        port: Int = appState.settings.mcpServerPort,
+        maxBindAttempts: Int = 2,
+        bindRetryDelayMs: Long = 100L,
+    ): Boolean {
         stop()
         val safePort = port.coerceIn(0, 65535)
-        return try {
-            val newHost = KtorMcpServerHost(
-                mcpServer = mcpServer,
-                host = "127.0.0.1",
-                requestedPort = safePort,
-            )
-            newHost.start()
-            host = newHost
-            activePort = newHost.actualPort
-            isRunning = true
-            lastError = null
-            true
-        } catch (e: Exception) {
-            host = null
-            isRunning = false
-            lastError = e.message ?: "Failed to bind MCP server on 127.0.0.1:$safePort"
-            false
+        val attempts = maxBindAttempts.coerceAtLeast(1)
+        var lastException: Exception? = null
+        for (attempt in 1..attempts) {
+            try {
+                val newHost = KtorMcpServerHost(
+                    mcpServer = mcpServer,
+                    host = "127.0.0.1",
+                    requestedPort = safePort,
+                )
+                newHost.start()
+                host = newHost
+                activePort = newHost.actualPort
+                isRunning = true
+                lastError = null
+                return true
+            } catch (e: Exception) {
+                lastException = e
+                if (isBindException(e) && attempt < attempts) {
+                    runCatching { Thread.sleep(bindRetryDelayMs) }
+                } else {
+                    break
+                }
+            }
         }
+        host = null
+        isRunning = false
+        lastError = lastException?.message ?: "Failed to bind MCP server on 127.0.0.1:$safePort"
+        return false
     }
 
     @Synchronized
@@ -67,15 +81,31 @@ class EmbeddedMcpServerController(
     }
 
     @Synchronized
-    fun applySettings() {
+    fun applySettings(
+        maxBindAttempts: Int = 2,
+        bindRetryDelayMs: Long = 100L,
+    ) {
         if (appState.settings.mcpServerEnabled) {
             if (!isRunning || activePort != appState.settings.mcpServerPort) {
-                start(appState.settings.mcpServerPort)
+                start(
+                    port = appState.settings.mcpServerPort,
+                    maxBindAttempts = maxBindAttempts,
+                    bindRetryDelayMs = bindRetryDelayMs,
+                )
             }
         } else {
             if (isRunning) {
                 stop()
             }
         }
+    }
+
+    private fun isBindException(error: Throwable?): Boolean {
+        var current: Throwable? = error
+        while (current != null) {
+            if (current is java.net.BindException) return true
+            current = current.cause
+        }
+        return false
     }
 }

@@ -33,6 +33,7 @@ import io.github.makeforge.clapi.mcp.server.tools.RequestTools
 import io.github.makeforge.clapi.mcp.server.tools.SyncImportExportTools
 import io.github.makeforge.clapi.mcp.server.tools.WorkspaceTools
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -43,6 +44,13 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+
+private const val MCP_PROTOCOL_VERSION_2025_03_26 = "2025-03-26"
+private val SUPPORTED_MCP_PROTOCOL_VERSIONS = setOf(
+    MCP_PROTOCOL_VERSION,
+    MCP_PROTOCOL_VERSION_2025_03_26,
+    MCP_PROTOCOL_VERSION_LEGACY,
+)
 
 class McpServerSession(
     val id: String = UUID.randomUUID().toString(),
@@ -98,6 +106,35 @@ class ClapiMcpServer(
             ExecutionTools.tools +
             SyncImportExportTools.tools +
             extraToolProviders.flatMap { it.tools }
+
+    /**
+     * Handles either a single JSON-RPC object or a JSON-RPC batch array (MCP 2025-03-26).
+     * Returns `null` when all messages are notifications requiring no response.
+     */
+    suspend fun handleJsonRpcPayload(
+        rawJson: String,
+        session: McpServerSession = getOrCreateSession(),
+    ): JsonElement? {
+        val parsed = try {
+            json.parseToJsonElement(rawJson)
+        } catch (e: Exception) {
+            return encodeError(null, JsonRpcErrorCodes.PARSE_ERROR, "Parse error: ${e.message}")
+        }
+        return when (parsed) {
+            is JsonArray -> {
+                if (parsed.isEmpty()) {
+                    encodeError(null, JsonRpcErrorCodes.INVALID_REQUEST, "Invalid JSON-RPC batch: empty array")
+                } else {
+                    val responses = parsed.mapNotNull { item ->
+                        handleJsonRpc(item.toString(), session)
+                    }
+                    if (responses.isEmpty()) null else JsonArray(responses)
+                }
+            }
+            is JsonObject -> handleJsonRpc(rawJson, session)
+            else -> encodeError(null, JsonRpcErrorCodes.INVALID_REQUEST, "Invalid JSON-RPC payload: expected object or array")
+        }
+    }
 
     suspend fun handleJsonRpc(
         rawJson: String,
@@ -163,8 +200,8 @@ class ClapiMcpServer(
 
     private fun handleInitialize(id: JsonElement, params: JsonObject?): JsonObject {
         val requestedVersion = (params?.get("protocolVersion") as? JsonPrimitive)?.contentOrNull
-        val negotiatedVersion = if (requestedVersion == MCP_PROTOCOL_VERSION_LEGACY) {
-            MCP_PROTOCOL_VERSION_LEGACY
+        val negotiatedVersion = if (requestedVersion in SUPPORTED_MCP_PROTOCOL_VERSIONS) {
+            requestedVersion!!
         } else {
             MCP_PROTOCOL_VERSION
         }
