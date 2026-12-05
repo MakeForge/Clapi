@@ -251,7 +251,7 @@ nucleus.application {
         "-XX:+UseZGC",
         "-XX:ZUncommitDelay=5",          // Returns spike RAM back to OS 5 seconds after closing a big tab
         "-XX:+UseStringDeduplication",   // Huge win for JSON payloads with repeated keys ("id", "type", "created_at")
-        "-Xss256k",
+        "-Xss1m",                        // Compose 1.13 + Nucleus Tao + JDK 25 ClassFile API overflow 256k on Linux main thread
         "-XX:MaxMetaspaceSize=128m",
         "-XX:ReservedCodeCacheSize=96m",
         "-XX:MaxDirectMemorySize=256m"   // Give Ktor/OkHttp/Skia enough direct buffer headroom for large downloads

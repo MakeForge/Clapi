@@ -119,6 +119,7 @@ private fun parseMcpPortArg(args: Array<String>): Int {
  */
 @OptIn(ExperimentalComposeUiApi::class)
 fun main(args: Array<String>) {
+    GlobalCrashHandler.captureLaunchArgs(args)
     initLinuxX11Threads()
     LogDirectoryConfigurator.configure(args)
 

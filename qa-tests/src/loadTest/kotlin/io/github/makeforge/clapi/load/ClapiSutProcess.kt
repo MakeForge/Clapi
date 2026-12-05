@@ -44,7 +44,7 @@ class ClapiSutProcess(
             "-XX:+UseZGC",
             "-XX:ZUncommitDelay=5",
             "-XX:+UseStringDeduplication",
-            "-Xss256k",
+            "-Xss1m",
             "-XX:MaxMetaspaceSize=128m",
             "-XX:ReservedCodeCacheSize=96m",
             "-XX:MaxDirectMemorySize=256m",
