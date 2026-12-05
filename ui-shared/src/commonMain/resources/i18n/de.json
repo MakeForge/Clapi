@@ -616,7 +616,7 @@
   "mock_keep_draft": "Entwurf behalten",
   "mock_non_loopback_warning": "Warnung: An Nicht-Loopback-Host ({host}) gebunden. Andere Geräte im Netzwerk können diesen Mock-Server erreichen.",
   "mock_traffic_title": "Live-Traffic",
-  "mock_traffic_empty": "Noch keine Anfragen aufgezeichnet. Starte den Server und sende HTTP-Anfragen, um Live-Traffic zu sehen.",
+  "mock_traffic_empty": "Noch keine Anfragen aufgezeichnet. Starte den Server und sende HTTP-, GraphQL- oder gRPC-Anfragen, um Live-Traffic zu sehen.",
   "mock_traffic_unmatched_only": "Nur nicht zugeordnete",
   "mock_traffic_unmatched": "Nicht zugeordnet",
   "mock_traffic_matched": "Zugeordnet",
@@ -624,6 +624,8 @@
   "mock_traffic_request": "Anfrage",
   "mock_traffic_response": "Antwort",
   "mock_traffic_headers": "Header",
+  "mock_traffic_metadata": "Metadaten",
+  "mock_traffic_trailers": "Trailer",
   "mock_traffic_body": "Body",
   "mock_traffic_truncated": "Body-Vorschau gekürzt",
   "mock_storage_title": "Mock-Server-Speicher",
@@ -634,5 +636,10 @@
   "mock_delete_title": "Mock-Server löschen?",
   "mock_delete_message": "\"{name}\" löschen? Falls er läuft, wird er sofort gestoppt.",
   "mock_docs_tooltip": "Mock-Server-Dokumentation öffnen",
-  "mock_yaml_reference_tooltip": "Mock-YAML-Schema-Referenz öffnen"
+  "mock_yaml_reference_tooltip": "Mock-YAML-Schema-Referenz öffnen",
+  "mock_graphql_docs_tooltip": "GraphQL-Mock-Server-Dokumentation öffnen",
+  "mock_grpc_docs_tooltip": "gRPC-Mock-Server-Dokumentation öffnen",
+  "mock_new_http": "HTTP-Mock-Server",
+  "mock_new_graphql": "GraphQL-Mock-Server",
+  "mock_new_grpc": "gRPC-Mock-Server"
 }

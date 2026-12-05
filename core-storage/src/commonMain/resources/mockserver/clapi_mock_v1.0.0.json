@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://makeforge.github.io/Clapi/schemas/clapi-mock-v1.0.0.json",
   "title": "Clapi Mock Server Definition v1.0.0",
-  "description": "Portable, Git-syncable definition for a Clapi local HTTP mock server.",
+  "description": "Portable, Git-syncable definition for a Clapi local HTTP, GraphQL, or gRPC mock server.",
   "type": "object",
   "required": ["clapiMock", "info"],
   "additionalProperties": false,
@@ -14,9 +14,9 @@
     },
     "protocol": {
       "type": "string",
-      "enum": ["http"],
+      "enum": ["http", "graphql", "grpc"],
       "default": "http",
-      "description": "Mock server protocol. Currently 'http' (GraphQL and gRPC reserved for future versions)."
+      "description": "Mock server protocol: 'http', 'graphql', or 'grpc'."
     },
     "info": {
       "$ref": "#/$defs/MockServerInfo"
@@ -33,10 +33,16 @@
     },
     "routes": {
       "type": "array",
-      "description": "HTTP mock routes served by this mock server.",
+      "description": "HTTP mock routes served when protocol is 'http'.",
       "items": {
         "$ref": "#/$defs/HttpMockRoute"
       }
+    },
+    "graphql": {
+      "$ref": "#/$defs/GraphQlMockConfig"
+    },
+    "grpc": {
+      "$ref": "#/$defs/GrpcMockConfig"
     },
     "extensions": {
       "type": "object",
@@ -82,7 +88,7 @@
           "type": "string",
           "pattern": "^(|/([^/]+(/[^/]+)*))$",
           "default": "",
-          "description": "Optional path prefix prepended to all routes (e.g. '/api/v1'). Must start with '/' and omit trailing '/'."
+          "description": "Optional path prefix prepended to all HTTP routes (e.g. '/api/v1'). Must start with '/' and omit trailing '/'."
         },
         "cors": {
           "$ref": "#/$defs/MockCorsConfig"
@@ -230,6 +236,280 @@
           "type": "string",
           "default": "",
           "description": "Static or template-interpolated response body."
+        }
+      }
+    },
+    "GraphQlMockConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "endpoint": {
+          "type": "string",
+          "pattern": "^/.*",
+          "default": "/graphql",
+          "description": "HTTP path serving GraphQL POST and GET requests."
+        },
+        "schema": {
+          "type": "string",
+          "description": "Optional inline GraphQL SDL schema enabling automatic __schema and __type introspection."
+        },
+        "schemaFile": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Optional path to a .graphql/.gql SDL schema file (relative to mock directory or absolute)."
+        },
+        "operations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GraphQlMockOperation"
+          }
+        }
+      }
+    },
+    "GraphQlMockOperation": {
+      "type": "object",
+      "required": ["operationName", "response"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": true
+        },
+        "operationType": {
+          "type": "string",
+          "enum": ["query", "mutation", "*"],
+          "default": "query"
+        },
+        "operationName": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Explicit GraphQL operation name, anonymous root field name, or '*' wildcard."
+        },
+        "match": {
+          "$ref": "#/$defs/GraphQlMockMatch"
+        },
+        "delayMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 300000,
+          "default": 0
+        },
+        "response": {
+          "$ref": "#/$defs/GraphQlMockResponse"
+        }
+      }
+    },
+    "GraphQlMockMatch": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "variables": {
+          "type": "object",
+          "description": "Dotted GraphQL variable paths to expected values."
+        },
+        "headers": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        }
+      }
+    },
+    "GraphQlMockError": {
+      "type": "object",
+      "required": ["message"],
+      "additionalProperties": false,
+      "properties": {
+        "message": {
+          "type": "string",
+          "minLength": 1
+        },
+        "path": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "extensions": {
+          "type": "object"
+        }
+      }
+    },
+    "GraphQlMockResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 599,
+          "default": 200
+        },
+        "headers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MockHeader"
+          }
+        },
+        "data": {
+          "type": "string",
+          "description": "JSON string for the GraphQL 'data' payload (supports {{...}} templates)."
+        },
+        "errors": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GraphQlMockError"
+          }
+        }
+      }
+    },
+    "InlineProtoFile": {
+      "type": "object",
+      "required": ["name", "content"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^.+\\.proto$",
+          "description": "Virtual .proto filename (e.g. 'users.proto')."
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Raw Protocol Buffers schema definition."
+        }
+      }
+    },
+    "GrpcMockConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "protoFiles": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Local or Git-relative .proto file paths."
+        },
+        "importPaths": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Optional .proto import search directories."
+        },
+        "inlineProtos": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/InlineProtoFile"
+          },
+          "description": "Optional inline .proto definitions embedded directly in YAML."
+        },
+        "reflectionEnabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Expose live hot-reloadable gRPC Server Reflection (v1 & v1alpha)."
+        },
+        "methods": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GrpcMockMethod"
+          }
+        }
+      }
+    },
+    "GrpcMockMethod": {
+      "type": "object",
+      "required": ["service", "method", "response"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": true
+        },
+        "service": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Fully qualified gRPC service name (e.g. 'users.UserService')."
+        },
+        "method": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Unary RPC method name (e.g. 'GetUser')."
+        },
+        "match": {
+          "$ref": "#/$defs/GrpcMockMatch"
+        },
+        "delayMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 300000,
+          "default": 0
+        },
+        "response": {
+          "$ref": "#/$defs/GrpcMockResponse"
+        }
+      }
+    },
+    "GrpcMockMatch": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "type": "object",
+          "description": "Dotted JSON paths on incoming decoded protobuf message to expected values."
+        },
+        "metadata": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        }
+      }
+    },
+    "GrpcMockResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "OK", "CANCELLED", "UNKNOWN", "INVALID_ARGUMENT", "DEADLINE_EXCEEDED",
+            "NOT_FOUND", "ALREADY_EXISTS", "PERMISSION_DENIED", "RESOURCE_EXHAUSTED",
+            "FAILED_PRECONDITION", "ABORTED", "OUT_OF_RANGE", "UNIMPLEMENTED",
+            "INTERNAL", "UNAVAILABLE", "DATA_LOSS", "UNAUTHENTICATED"
+          ],
+          "default": "OK"
+        },
+        "statusMessage": {
+          "type": "string"
+        },
+        "headers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MockHeader"
+          }
+        },
+        "trailers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MockHeader"
+          }
+        },
+        "body": {
+          "type": "string",
+          "default": "{}",
+          "description": "JSON representation of the protobuf response message (supports {{...}} templates)."
         }
       }
     }

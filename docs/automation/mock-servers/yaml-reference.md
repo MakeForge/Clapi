@@ -10,18 +10,20 @@ description: Complete schema reference for clapiMock 1.0.0 definitions, routing 
   <span class="badge badge-protocol">Draft-07 JSON Schema</span>
 </p>
 
-Every Clapi HTTP mock server is stored as a portable, Git-friendly YAML document validated against the embedded Draft-07 schema (`clapiMock: "1.0.0"`). Unknown properties are rejected (`additionalProperties: false`) so typos are caught immediately in the editor and by MCP validation.
+Every Clapi mock server (HTTP, GraphQL, or gRPC) is stored as a portable, Git-friendly YAML document validated against the embedded Draft-07 schema (`clapiMock: "1.0.0"`). Unknown properties are rejected (`additionalProperties: false`) so typos are caught immediately in the editor and by MCP validation.
 
 ## Top-Level Structure
 
 | Field | Type | Required | Default | Description |
 | :--- | :--- | :---: | :--- | :--- |
 | `clapiMock` | `string` | Yes | — | Must be `"1.0.0"`. |
-| `protocol` | `"http"` | No | `"http"` | Protocol discriminator. Currently `"http"`. |
+| `protocol` | `"http" \| "graphql" \| "grpc"` | No | `"http"` | Protocol discriminator selecting the HTTP, GraphQL, or gRPC mock runtime. |
 | `info` | `MockServerInfo` | Yes | — | Display metadata (`name`, optional `description`). |
-| `server` | `MockServerConfig` | No | `{}` | Bind host/port, `basePath`, CORS settings, and optional bound `environment`. |
+| `server` | `MockServerConfig` | No | `{}` | Bind host/port, `basePath` (HTTP/GraphQL), CORS settings (HTTP/GraphQL), and optional bound `environment`. |
 | `variables` | `MockVariable[]` | No | `[]` | Non-secret mock-scoped variables usable in templates. |
-| `routes` | `HttpMockRoute[]` | No | `[]` | Ordered list of HTTP mock routes. |
+| `routes` | `HttpMockRoute[]` | No | `[]` | Ordered list of HTTP mock routes (used when `protocol: http`). |
+| `graphql` | `GraphQlMockConfig` | When `protocol: graphql` | — | GraphQL endpoint, optional inline `schema` / `schemaFile` SDL, and `operations` rules. See [GraphQL Mock Servers](/automation/mock-servers/graphql). |
+| `grpc` | `GrpcMockConfig` | When `protocol: grpc` | — | Protobuf sources (`protoFiles`, `importPaths`, `inlineProtos`), `reflectionEnabled`, and unary `methods` rules. See [gRPC Mock Servers](/automation/mock-servers/grpc). |
 | `extensions` | `object` | No | — | Free-form metadata object preserved across serialization. |
 
 ## `info`
@@ -113,7 +115,30 @@ When an incoming HTTP request arrives, Clapi selects the matching enabled route 
 
 Trailing slashes on incoming paths are normalized automatically (except root `/`). When no enabled route matches, the server returns `404 Not Found` with a structured JSON diagnostic payload listing the unmatched method and path.
 
-## Annotated Full Example
+## `graphql` (when `protocol: graphql`)
+
+| Field | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `endpoint` | `string` (`^/.*`) | `"/graphql"` | HTTP path serving GraphQL `POST` and `GET` requests. |
+| `schema` | `string` | — | Optional inline GraphQL SDL enabling automatic `__schema` / `__type` introspection. |
+| `schemaFile` | `string` | — | Optional relative path to a `.graphql` SDL file (resolved relative to the mock's Git folder or workspace). |
+| `operations` | `GraphQlMockOperation[]` | `[]` | Ordered list of query/mutation mock rules (`operationType`, `operationName`, `match.variables`, `match.headers`, `delayMs`, `response`). |
+
+See [GraphQL Mock Servers](/automation/mock-servers/graphql) for complete examples and specificity rules.
+
+## `grpc` (when `protocol: grpc`)
+
+| Field | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `protoFiles` | `string[]` | `[]` | Relative or absolute `.proto` file paths compiled into descriptors. |
+| `importPaths` | `string[]` | `[]` | Additional Protobuf include directories for resolving `import` statements. |
+| `inlineProtos` | `InlineProtoFile[]` | `[]` | Embedded `{ name, content }` `.proto` sources for self-contained mocks. |
+| `reflectionEnabled` | `boolean` | `true` | Enables live gRPC Server Reflection (`v1` and `v1alpha`). |
+| `methods` | `GrpcMockMethod[]` | `[]` | Ordered list of unary RPC rules (`service`, `method`, `match.body`, `match.metadata`, `delayMs`, `response`). |
+
+See [gRPC Mock Servers](/automation/mock-servers/grpc) for full examples, status codes, and Protobuf type encoding.
+
+## Annotated Full HTTP Example
 
 ```yaml
 clapiMock: "1.0.0"

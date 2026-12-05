@@ -1,6 +1,7 @@
 package io.github.makeforge.clapi.mock.server
 
 import io.github.makeforge.clapi.core.model.mockserver.MockHeader
+import io.github.makeforge.clapi.core.model.mockserver.MockProtocol
 import io.github.makeforge.clapi.core.model.mockserver.MockServerDocument
 import io.github.makeforge.clapi.core.model.mockserver.MockTrafficEntry
 import io.ktor.http.ContentType
@@ -30,14 +31,23 @@ import java.util.concurrent.atomic.AtomicReference
 data class MockIncomingRequest(
     val method: String,
     val path: String,
-    val queryString: String,
-    val fullUrl: String,
-    val pathParams: Map<String, String>,
-    val queryParams: Map<String, String>,
-    val headers: Map<String, String>,
-    val rawHeaders: List<MockHeader>,
-    val body: String,
-    val clientAddress: String,
+    val queryString: String = "",
+    val fullUrl: String = "",
+    val pathParams: Map<String, String> = emptyMap(),
+    val queryParams: Map<String, String> = emptyMap(),
+    val headers: Map<String, String> = emptyMap(),
+    val rawHeaders: List<MockHeader> = emptyList(),
+    val body: String = "",
+    val clientAddress: String = "127.0.0.1",
+    // GraphQL context (populated for protocol == GRAPHQL)
+    val graphqlOperationName: String? = null,
+    val graphqlOperationType: String? = null,
+    val graphqlQuery: String? = null,
+    val graphqlVariablesJson: String? = null,
+    // gRPC context (populated for protocol == GRPC)
+    val grpcService: String? = null,
+    val grpcMethod: String? = null,
+    val grpcMetadata: Map<String, String> = emptyMap(),
 )
 
 data class RenderedMockResponse(
@@ -75,27 +85,28 @@ object StaticMockResponseRenderer : MockResponseRenderer {
 }
 
 class KtorHttpMockServerHost(
-    val mockId: String,
-    val host: String = "127.0.0.1",
-    val requestedPort: Int = 0,
+    override val mockId: String,
+    override val host: String = "127.0.0.1",
+    override val requestedPort: Int = 0,
     initialTable: CompiledHttpMockTable,
     val trafficBuffer: MockTrafficBuffer = MockTrafficBuffer(),
     private val responseRendererProvider: () -> MockResponseRenderer = { StaticMockResponseRenderer },
-) {
+) : MockServerHost {
+    override val protocol: MockProtocol = MockProtocol.HTTP
     private val activeTable = AtomicReference(initialTable)
     private var engine: EmbeddedServer<*, *>? = null
 
     @Volatile
-    var actualPort: Int = requestedPort
+    override var actualPort: Int = requestedPort
         private set
 
-    val isRunning: Boolean
+    override val isRunning: Boolean
         get() = engine != null
 
     val currentTable: CompiledHttpMockTable
         get() = activeTable.get()
 
-    val endpointUrl: String
+    override val endpointUrl: String
         get() {
             val basePath = activeTable.get().document.server.basePath.trim().trimEnd('/')
             return "http://$host:$actualPort$basePath"
@@ -106,7 +117,7 @@ class KtorHttpMockServerHost(
     }
 
     @Synchronized
-    fun start() {
+    override fun start() {
         if (engine != null) return
         val srv = embeddedServer(Netty, configure = {
             connector {
@@ -142,7 +153,7 @@ class KtorHttpMockServerHost(
     }
 
     @Synchronized
-    fun stop(gracePeriodMillis: Long = 100, timeoutMillis: Long = 500) {
+    override fun stop(gracePeriodMillis: Long, timeoutMillis: Long) {
         val current = engine ?: return
         engine = null
         runCatching {

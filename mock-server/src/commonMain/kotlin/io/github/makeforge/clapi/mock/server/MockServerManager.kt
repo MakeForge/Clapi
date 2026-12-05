@@ -1,6 +1,12 @@
 package io.github.makeforge.clapi.mock.server
 
+import io.github.makeforge.clapi.core.model.mockserver.GraphQlMockConfig
+import io.github.makeforge.clapi.core.model.mockserver.GraphQlMockOperation
+import io.github.makeforge.clapi.core.model.mockserver.GrpcMockConfig
+import io.github.makeforge.clapi.core.model.mockserver.GrpcMockMethod
 import io.github.makeforge.clapi.core.model.mockserver.HttpMockRoute
+import io.github.makeforge.clapi.core.model.mockserver.MockProtocol
+import io.github.makeforge.clapi.core.model.mockserver.MockServerDocument
 import io.github.makeforge.clapi.core.model.mockserver.MockServerLifecycleStatus
 import io.github.makeforge.clapi.core.model.mockserver.MockServerRuntimeState
 import io.github.makeforge.clapi.core.model.mockserver.MockTrafficEntry
@@ -13,6 +19,10 @@ import io.github.makeforge.clapi.core.storage.mockserver.MockServerRepository
 import io.github.makeforge.clapi.core.storage.mockserver.MockServerSchemaValidator
 import io.github.makeforge.clapi.core.storage.mockserver.MockServerSerializer
 import io.github.makeforge.clapi.core.storage.mockserver.MockYamlParseResult
+import io.github.makeforge.clapi.mock.server.graphql.GraphQlMockRouter
+import io.github.makeforge.clapi.mock.server.graphql.KtorGraphQlMockServerHost
+import io.github.makeforge.clapi.mock.server.grpc.GrpcMockRouter
+import io.github.makeforge.clapi.mock.server.grpc.GrpcMockServerHost
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,12 +44,18 @@ class MockServerManager(
     val validator: MockServerSchemaValidator = MockServerSchemaValidator(),
     environmentProvider: MockEnvironmentProvider = MockEnvironmentProvider { MockEnvironmentContext() },
     @Volatile var responseRenderer: MockResponseRenderer = MockTemplateRenderer(environmentProvider = environmentProvider),
+    @Volatile var baseDirectoryProvider: (StoredMockServerRecord) -> String? = { null },
 ) {
     fun updateEnvironmentProvider(provider: MockEnvironmentProvider) {
         responseRenderer = MockTemplateRenderer(environmentProvider = provider)
     }
+
+    fun updateBaseDirectoryProvider(provider: (StoredMockServerRecord) -> String?) {
+        baseDirectoryProvider = provider
+    }
+
     private val mutex = Mutex()
-    private val hosts = ConcurrentHashMap<String, KtorHttpMockServerHost>()
+    private val hosts = ConcurrentHashMap<String, MockServerHost>()
     private val trafficBuffers = ConcurrentHashMap<String, MockTrafficBuffer>()
 
     private val _records = MutableStateFlow<List<StoredMockServerRecord>>(emptyList())
@@ -65,6 +81,30 @@ class MockServerManager(
     fun validateYaml(rawYaml: String): MockYamlParseResult =
         MockServerSerializer.parseAndValidate(rawYaml, validator)
 
+    /**
+     * Validates YAML and, for gRPC definitions, also compiles `.proto` sources to catch
+     * schema/import errors early (used by MCP `validateOnly` and live hot-reload).
+     */
+    suspend fun validateYamlDeep(rawYaml: String, baseDir: String? = null): MockYamlParseResult {
+        val parsed = MockServerSerializer.parseAndValidate(rawYaml, validator)
+        if (!parsed.isValid) return parsed
+        val doc = parsed.document!!
+        if (doc.protocol == MockProtocol.GRPC) {
+            try {
+                GrpcMockRouter.compile(doc, baseDir = baseDir)
+            } catch (e: Throwable) {
+                val issue = MockValidationIssue(
+                    path = "$.grpc",
+                    message = e.message ?: "Failed to compile gRPC proto schema",
+                    severity = MockValidationSeverity.ERROR,
+                    keyword = "protoCompile",
+                )
+                return MockYamlParseResult(document = null, issues = parsed.issues + issue)
+            }
+        }
+        return parsed
+    }
+
     suspend fun load(): List<StoredMockServerRecord> = mutex.withLock {
         val loaded = repository.loadAll().map { rec ->
             if (rec.document != null) rec
@@ -83,7 +123,7 @@ class MockServerManager(
                     mockId = rec.id,
                     status = MockServerLifecycleStatus.STOPPED,
                     validationIssues = parsed.issues,
-                    activeRouteCount = rec.document?.routes?.count { it.enabled } ?: 0,
+                    activeRouteCount = rec.activeRuleCount,
                 )
             }
             getTrafficBuffer(rec.id)
@@ -95,10 +135,16 @@ class MockServerManager(
     suspend fun createFromStarter(
         name: String? = null,
         port: Int = 0,
+        protocol: MockProtocol = MockProtocol.HTTP,
         storage: StorageExtension = StorageExtension(),
     ): StoredMockServerRecord = mutex.withLock {
-        val uniqueName = generateUniqueName(name?.takeIf { it.isNotBlank() } ?: "My HTTP Mock")
-        val yaml = MockServerSerializer.starterYaml(uniqueName, port = port)
+        val defaultName = when (protocol) {
+            MockProtocol.HTTP -> "My HTTP Mock"
+            MockProtocol.GRAPHQL -> "My GraphQL Mock"
+            MockProtocol.GRPC -> "My gRPC Mock"
+        }
+        val uniqueName = generateUniqueName(name?.takeIf { it.isNotBlank() } ?: defaultName)
+        val yaml = MockServerSerializer.starterYaml(uniqueName, port = port, protocol = protocol)
         val parsed = MockServerSerializer.parseAndValidate(yaml, validator)
         val record = StoredMockServerRecord(
             id = UUID.randomUUID().toString(),
@@ -115,7 +161,7 @@ class MockServerManager(
                 mockId = record.id,
                 status = MockServerLifecycleStatus.STOPPED,
                 validationIssues = parsed.issues,
-                activeRouteCount = parsed.document?.routes?.count { it.enabled } ?: 0,
+                activeRouteCount = record.activeRuleCount,
             )
         }
         repository.saveAll(updated)
@@ -151,7 +197,7 @@ class MockServerManager(
                 mockId = record.id,
                 status = MockServerLifecycleStatus.STOPPED,
                 validationIssues = parsed.issues,
-                activeRouteCount = parsed.document?.routes?.count { it.enabled } ?: 0,
+                activeRouteCount = record.activeRuleCount,
             )
         }
         repository.saveAll(updated)
@@ -175,10 +221,7 @@ class MockServerManager(
 
         if (!parsed.isValid) {
             val updatedRecord = if (persistEvenIfInvalid) {
-                existing.copy(
-                    rawYaml = rawYaml,
-                    revision = existing.revision + 1L,
-                )
+                existing.copy(rawYaml = rawYaml, revision = existing.revision + 1L)
             } else {
                 existing
             }
@@ -201,6 +244,63 @@ class MockServerManager(
         }
 
         val validDoc = parsed.document!!
+        val baseDir = baseDirectoryProvider(existing)
+
+        // If gRPC is running, compile .proto BEFORE mutating or swapping so invalid proto keeps running server healthy!
+        var hotReloaded = false
+        var activeCount = countActiveRules(validDoc)
+        if (runningHost != null && runningHost.isRunning && runningHost.protocol == validDoc.protocol) {
+            when (runningHost) {
+                is KtorHttpMockServerHost -> {
+                    val compiled = HttpMockRouter.compile(validDoc)
+                    runningHost.updateTable(compiled)
+                    activeCount = compiled.activeRouteCount
+                    hotReloaded = true
+                }
+                is KtorGraphQlMockServerHost -> {
+                    val compiled = GraphQlMockRouter.compile(validDoc, baseDir = baseDir)
+                    runningHost.updateTable(compiled)
+                    activeCount = compiled.activeOperationCount
+                    hotReloaded = true
+                }
+                is GrpcMockServerHost -> {
+                    val compiled = try {
+                        GrpcMockRouter.compile(validDoc, baseDir = baseDir)
+                    } catch (e: Throwable) {
+                        val protoIssue = MockValidationIssue(
+                            path = "$.grpc",
+                            message = e.message ?: "Failed to compile gRPC proto schema",
+                            severity = MockValidationSeverity.ERROR,
+                            keyword = "protoCompile",
+                        )
+                        val allIssues = parsed.issues + protoIssue
+                        val updatedRecord = if (persistEvenIfInvalid) {
+                            existing.copy(rawYaml = rawYaml, revision = existing.revision + 1L)
+                        } else existing
+                        if (persistEvenIfInvalid) {
+                            replaceRecordLocked(updatedRecord)
+                            repository.saveAll(_records.value)
+                        }
+                        updateRuntimeState(existing.id) { current ->
+                            current.copy(
+                                validationIssues = allIssues,
+                                hasUnappliedInvalidEdits = true,
+                            )
+                        }
+                        return@withLock MockUpdateResult(
+                            record = updatedRecord,
+                            valid = false,
+                            hotReloaded = false,
+                            issues = allIssues,
+                        )
+                    }
+                    runningHost.updateTable(compiled)
+                    activeCount = compiled.activeMethodCount
+                    hotReloaded = true
+                }
+            }
+        }
+
         val updatedRecord = existing.copy(
             rawYaml = rawYaml,
             document = validDoc,
@@ -209,27 +309,13 @@ class MockServerManager(
         replaceRecordLocked(updatedRecord)
         repository.saveAll(_records.value)
 
-        var hotReloaded = false
-        if (runningHost != null && runningHost.isRunning) {
-            val compiled = HttpMockRouter.compile(validDoc)
-            runningHost.updateTable(compiled)
-            hotReloaded = true
-            updateRuntimeState(existing.id) { current ->
-                current.copy(
-                    endpointUrl = runningHost.endpointUrl,
-                    validationIssues = parsed.issues,
-                    hasUnappliedInvalidEdits = false,
-                    activeRouteCount = compiled.activeRouteCount,
-                )
-            }
-        } else {
-            updateRuntimeState(existing.id) { current ->
-                current.copy(
-                    validationIssues = parsed.issues,
-                    hasUnappliedInvalidEdits = false,
-                    activeRouteCount = validDoc.routes.count { it.enabled },
-                )
-            }
+        updateRuntimeState(existing.id) { current ->
+            current.copy(
+                endpointUrl = if (hotReloaded) runningHost?.endpointUrl else current.endpointUrl,
+                validationIssues = parsed.issues,
+                hasUnappliedInvalidEdits = false,
+                activeRouteCount = activeCount,
+            )
         }
 
         MockUpdateResult(
@@ -269,11 +355,7 @@ class MockServerManager(
                     method = normalizedTarget.method,
                     path = normalizedTarget.path,
                 )
-                if (idx >= 0) {
-                    routes[idx] = normalizedTarget
-                } else {
-                    routes.add(normalizedTarget)
-                }
+                if (idx >= 0) routes[idx] = normalizedTarget else routes.add(normalizedTarget)
             }
             "delete" -> {
                 val idx = findRouteIndex(
@@ -283,9 +365,7 @@ class MockServerManager(
                     path = path?.trim(),
                 )
                 if (idx < 0) {
-                    throw NoSuchElementException(
-                        "Mock route not found for deletion (routeId=$routeId, method=$method, path=$path)"
-                    )
+                    throw NoSuchElementException("Mock route not found for deletion (routeId=$routeId, method=$method, path=$path)")
                 }
                 routes.removeAt(idx)
             }
@@ -293,8 +373,96 @@ class MockServerManager(
         }
 
         val updatedDoc = doc.copy(routes = routes)
-        val updatedYaml = MockServerSerializer.serializeYaml(updatedDoc)
-        return updateYaml(existing.id, updatedYaml, persistEvenIfInvalid = false)
+        return updateYaml(existing.id, MockServerSerializer.serializeYaml(updatedDoc), persistEvenIfInvalid = false)
+    }
+
+    suspend fun patchGraphQlOperation(
+        idOrName: String,
+        action: String,
+        operationId: String? = null,
+        operation: GraphQlMockOperation? = null,
+        operationName: String? = null,
+    ): MockUpdateResult {
+        val existing = mutex.withLock {
+            findRecordLocked(idOrName) ?: throw NoSuchElementException("Mock server not found: $idOrName")
+        }
+        val doc = existing.document
+            ?: throw IllegalStateException("Mock server '${existing.displayName}' does not have a valid document to patch.")
+        require(doc.protocol == MockProtocol.GRAPHQL) {
+            "Mock server '${existing.displayName}' has protocol '${doc.protocol.value}', not 'graphql'."
+        }
+        val gqlCfg = doc.graphql ?: GraphQlMockConfig()
+        val ops = gqlCfg.operations.toMutableList()
+        val normalizedAction = action.trim().lowercase()
+
+        when (normalizedAction) {
+            "upsert" -> {
+                val target = operation ?: throw IllegalArgumentException("graphqlOperation payload is required for upsert")
+                val normalizedTarget = target.copy(
+                    id = target.id ?: operationId,
+                    operationType = target.operationType.trim().lowercase().ifBlank { "query" },
+                    operationName = target.operationName.trim(),
+                )
+                val idx = findGraphQlOpIndex(ops, operationId ?: normalizedTarget.id, normalizedTarget.operationName)
+                if (idx >= 0) ops[idx] = normalizedTarget else ops.add(normalizedTarget)
+            }
+            "delete" -> {
+                val idx = findGraphQlOpIndex(ops, operationId, operationName?.trim())
+                if (idx < 0) {
+                    throw NoSuchElementException("GraphQL mock operation not found for deletion (id=$operationId, operationName=$operationName)")
+                }
+                ops.removeAt(idx)
+            }
+            else -> throw IllegalArgumentException("Unsupported patch action '$action'. Expected 'upsert' or 'delete'.")
+        }
+
+        val updatedDoc = doc.copy(graphql = gqlCfg.copy(operations = ops))
+        return updateYaml(existing.id, MockServerSerializer.serializeYaml(updatedDoc), persistEvenIfInvalid = false)
+    }
+
+    suspend fun patchGrpcMethod(
+        idOrName: String,
+        action: String,
+        methodId: String? = null,
+        grpcMethod: GrpcMockMethod? = null,
+        service: String? = null,
+        method: String? = null,
+    ): MockUpdateResult {
+        val existing = mutex.withLock {
+            findRecordLocked(idOrName) ?: throw NoSuchElementException("Mock server not found: $idOrName")
+        }
+        val doc = existing.document
+            ?: throw IllegalStateException("Mock server '${existing.displayName}' does not have a valid document to patch.")
+        require(doc.protocol == MockProtocol.GRPC) {
+            "Mock server '${existing.displayName}' has protocol '${doc.protocol.value}', not 'grpc'."
+        }
+        val grpcCfg = doc.grpc ?: GrpcMockConfig()
+        val methods = grpcCfg.methods.toMutableList()
+        val normalizedAction = action.trim().lowercase()
+
+        when (normalizedAction) {
+            "upsert" -> {
+                val target = grpcMethod ?: throw IllegalArgumentException("grpcMethod payload is required for upsert")
+                val normalizedTarget = target.copy(
+                    id = target.id ?: methodId,
+                    service = target.service.trim().removePrefix("/"),
+                    method = target.method.trim(),
+                )
+                val idx = findGrpcMethodIndex(methods, methodId ?: normalizedTarget.id, normalizedTarget.service, normalizedTarget.method)
+                if (idx >= 0) methods[idx] = normalizedTarget else methods.add(normalizedTarget)
+            }
+            "delete" -> {
+                val idx = findGrpcMethodIndex(methods, methodId, service?.trim()?.removePrefix("/"), method?.trim())
+                if (idx < 0) {
+                    throw NoSuchElementException("gRPC mock method not found for deletion (id=$methodId, service=$service, method=$method)")
+                }
+                methods.removeAt(idx)
+            }
+            else -> throw IllegalArgumentException("Unsupported patch action '$action'. Expected 'upsert' or 'delete'.")
+        }
+
+        val updatedDoc = doc.copy(grpc = grpcCfg.copy(methods = methods))
+        return updateYaml(existing.id, MockServerSerializer.serializeYaml(updatedDoc), persistEvenIfInvalid = false)
     }
 
     suspend fun duplicate(idOrName: String): StoredMockServerRecord = mutex.withLock {
@@ -324,7 +492,7 @@ class MockServerManager(
                 mockId = copyRecord.id,
                 status = MockServerLifecycleStatus.STOPPED,
                 validationIssues = parsed.issues,
-                activeRouteCount = parsed.document?.routes?.count { it.enabled } ?: 0,
+                activeRouteCount = copyRecord.activeRuleCount,
             )
         }
         repository.saveAll(updated)
@@ -409,24 +577,81 @@ class MockServerManager(
 
         val effectiveHost = if (enforceLoopback) "127.0.0.1" else doc.server.host.trim().ifBlank { "127.0.0.1" }
         val requestedPort = (portOverride ?: record.localPortOverride ?: doc.server.port).coerceIn(0, 65535)
-        val compiled = HttpMockRouter.compile(doc)
         val buffer = getTrafficBuffer(record.id)
+        val baseDir = baseDirectoryProvider(record)
 
         updateRuntimeState(record.id) { current ->
             current.copy(status = MockServerLifecycleStatus.STARTING, lastError = null)
         }
 
+        // Pre-compile protocol table (catching proto compilation errors cleanly before binding port)
+        val activeRuleCount: Int
+        val hostFactory: () -> MockServerHost = try {
+            when (doc.protocol) {
+                MockProtocol.HTTP -> {
+                    val compiled = HttpMockRouter.compile(doc)
+                    activeRuleCount = compiled.activeRouteCount
+                    {
+                        KtorHttpMockServerHost(
+                            mockId = record.id,
+                            host = effectiveHost,
+                            requestedPort = requestedPort,
+                            initialTable = compiled,
+                            trafficBuffer = buffer,
+                            responseRendererProvider = { responseRenderer },
+                        )
+                    }
+                }
+                MockProtocol.GRAPHQL -> {
+                    val compiled = GraphQlMockRouter.compile(doc, baseDir = baseDir)
+                    activeRuleCount = compiled.activeOperationCount
+                    {
+                        KtorGraphQlMockServerHost(
+                            mockId = record.id,
+                            host = effectiveHost,
+                            requestedPort = requestedPort,
+                            initialTable = compiled,
+                            trafficBuffer = buffer,
+                            responseRendererProvider = { responseRenderer },
+                        )
+                    }
+                }
+                MockProtocol.GRPC -> {
+                    val compiled = GrpcMockRouter.compile(doc, baseDir = baseDir)
+                    activeRuleCount = compiled.activeMethodCount
+                    {
+                        GrpcMockServerHost(
+                            mockId = record.id,
+                            host = effectiveHost,
+                            requestedPort = requestedPort,
+                            initialTable = compiled,
+                            trafficBuffer = buffer,
+                            responseRendererProvider = { responseRenderer },
+                        )
+                    }
+                }
+            }
+        } catch (e: Throwable) {
+            val errMsg = e.message ?: "Failed to compile ${doc.protocol.value} mock server schema"
+            val errorState = MockServerRuntimeState(
+                mockId = record.id,
+                status = MockServerLifecycleStatus.ERROR,
+                lastError = errMsg,
+                validationIssues = getRuntimeState(record.id).validationIssues + MockValidationIssue(
+                    path = "$.${doc.protocol.value}",
+                    message = errMsg,
+                    severity = MockValidationSeverity.ERROR,
+                    keyword = "compile",
+                ),
+            )
+            updateRuntimeState(record.id) { errorState }
+            return@withLock errorState
+        }
+
         var lastException: Throwable? = null
         val attempts = maxBindAttempts.coerceAtLeast(1)
         for (attempt in 1..attempts) {
-            val hostInstance = KtorHttpMockServerHost(
-                mockId = record.id,
-                host = effectiveHost,
-                requestedPort = requestedPort,
-                initialTable = compiled,
-                trafficBuffer = buffer,
-                responseRendererProvider = { responseRenderer },
-            )
+            val hostInstance = hostFactory()
             try {
                 hostInstance.start()
                 hosts[record.id] = hostInstance
@@ -439,7 +664,7 @@ class MockServerManager(
                     lastError = null,
                     validationIssues = getRuntimeState(record.id).validationIssues,
                     hasUnappliedInvalidEdits = false,
-                    activeRouteCount = compiled.activeRouteCount,
+                    activeRouteCount = activeRuleCount,
                 )
                 updateRuntimeState(record.id) { runningState }
                 return@withLock runningState
@@ -467,7 +692,7 @@ class MockServerManager(
             endpointUrl = null,
             lastError = errMsg,
             validationIssues = getRuntimeState(record.id).validationIssues,
-            activeRouteCount = compiled.activeRouteCount,
+            activeRouteCount = activeRuleCount,
         )
         updateRuntimeState(record.id) { errorState }
         errorState
@@ -487,7 +712,7 @@ class MockServerManager(
             lastError = null,
             validationIssues = getRuntimeState(record.id).validationIssues,
             hasUnappliedInvalidEdits = false,
-            activeRouteCount = record.document?.routes?.count { it.enabled } ?: 0,
+            activeRouteCount = record.activeRuleCount,
         )
         updateRuntimeState(record.id) { stopped }
         stopped
@@ -509,13 +734,13 @@ class MockServerManager(
             runCatching { hostInstance.stop() }
         }
         val updated = _runtimeStates.value.mapValues { (id, state) ->
-            val doc = _records.value.firstOrNull { it.id == id }?.document
+            val rec = _records.value.firstOrNull { it.id == id }
             state.copy(
                 status = MockServerLifecycleStatus.STOPPED,
                 boundHost = null,
                 boundPort = null,
                 endpointUrl = null,
-                activeRouteCount = doc?.routes?.count { it.enabled } ?: 0,
+                activeRouteCount = rec?.activeRuleCount ?: 0,
             )
         }
         _runtimeStates.value = updated
@@ -526,6 +751,12 @@ class MockServerManager(
 
     fun clearTraffic(mockId: String): Int =
         getTrafficBuffer(mockId).clear()
+
+    private fun countActiveRules(doc: MockServerDocument): Int = when (doc.protocol) {
+        MockProtocol.HTTP -> doc.routes.count { it.enabled }
+        MockProtocol.GRAPHQL -> doc.graphql?.operations?.count { it.enabled } ?: 0
+        MockProtocol.GRPC -> doc.grpc?.methods?.count { it.enabled } ?: 0
+    }
 
     private fun findRecordLocked(idOrName: String): StoredMockServerRecord? = findRecord(idOrName)
 
@@ -565,6 +796,39 @@ class MockServerManager(
         if (!method.isNullOrBlank() && !path.isNullOrBlank()) {
             return routes.indexOfFirst {
                 it.method.equals(method, ignoreCase = true) && it.path.trim() == path.trim()
+            }
+        }
+        return -1
+    }
+
+    private fun findGraphQlOpIndex(
+        ops: List<GraphQlMockOperation>,
+        operationId: String?,
+        operationName: String?,
+    ): Int {
+        if (!operationId.isNullOrBlank()) {
+            val byId = ops.indexOfFirst { it.id == operationId }
+            if (byId >= 0) return byId
+        }
+        if (!operationName.isNullOrBlank()) {
+            return ops.indexOfFirst { it.operationName.trim() == operationName.trim() }
+        }
+        return -1
+    }
+
+    private fun findGrpcMethodIndex(
+        methods: List<GrpcMockMethod>,
+        methodId: String?,
+        service: String?,
+        method: String?,
+    ): Int {
+        if (!methodId.isNullOrBlank()) {
+            val byId = methods.indexOfFirst { it.id == methodId }
+            if (byId >= 0) return byId
+        }
+        if (!service.isNullOrBlank() && !method.isNullOrBlank()) {
+            return methods.indexOfFirst {
+                it.service.trim().removePrefix("/") == service && it.method.trim() == method
             }
         }
         return -1

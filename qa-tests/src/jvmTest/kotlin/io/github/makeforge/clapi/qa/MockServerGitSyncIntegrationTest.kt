@@ -1,6 +1,8 @@
 package io.github.makeforge.clapi.qa
 
 import io.github.makeforge.clapi.core.model.RequestKind
+import io.github.makeforge.clapi.core.network.grpc.GrpcCallRequest
+import io.github.makeforge.clapi.core.network.grpc.NettyDynamicGrpcClient
 import io.github.makeforge.clapi.core.model.storage.GitStorageConfig
 import io.github.makeforge.clapi.core.model.storage.StorageExtension
 import io.github.makeforge.clapi.core.model.storage.StorageType
@@ -216,6 +218,155 @@ class MockServerGitSyncIntegrationTest {
         state.mockServerManager.stop(mockRecord.id)
         val finalStatus = gitManager.checkStatus(repoDir)
         assertTrue(finalStatus.isClean, "Repo must remain clean after stop: ${finalStatus.changes}")
+    }
+
+    @Test
+    fun gitSyncGrpcMockWithRelativeProtoFileStaysCleanAndHotReloadsOnPull() = runBlocking {
+        val executor = DesktopGitCliExecutor()
+        val bareRepoDir = File(tempDir, "grpc-remote.git").apply { mkdirs() }
+        val storageDir = File(tempDir, "grpc-git-storage").apply { mkdirs() }
+        val externalCloneDir = File(tempDir, "grpc-external-clone")
+
+        assertTrue(executor.execute(bareRepoDir.absolutePath, listOf("init", "--bare", "-b", "main")).isSuccess)
+
+        val gitManager = GitRepositoryManager(
+            executor = executor,
+            baseStorageDir = storageDir.absolutePath,
+        )
+        val remoteUrl = bareRepoDir.absolutePath
+
+        val state = AppState(openDefaultTab = false).also(createdStates::add)
+        state.gitRepositoryManager = gitManager
+
+        gitManager.ensureClonedOrCheckedOut(remoteUrl, "main")
+        val repoDir = gitManager.getRepositoryDirectory(remoteUrl)
+        executor.execute(repoDir, listOf("config", "user.name", "Clapi Test"))
+        executor.execute(repoDir, listOf("config", "user.email", "test@clapi.local"))
+        executor.execute(repoDir, listOf("config", "commit.gpgsign", "false"))
+
+        val gitStorageExt = StorageExtension(
+            type = StorageType.GIT,
+            git = GitStorageConfig(remoteUrl = remoteUrl, branch = "main"),
+        )
+
+        // Place a relative .proto file inside <repo>/<sanitizedMockDir>/protos/service.proto
+        val mockDir = File(gitManager.getMockServerDirectory(remoteUrl, "Billing gRPC Mock"))
+        val protoFile = File(mockDir, "protos/service.proto").apply {
+            parentFile.mkdirs()
+            writeText(
+                """
+                syntax = "proto3";
+                package billing;
+                service BillingService {
+                  rpc GetInvoice (InvoiceReq) returns (InvoiceResp);
+                }
+                message InvoiceReq {
+                  string invoice_id = 1;
+                }
+                message InvoiceResp {
+                  string invoice_id = 1;
+                  string status = 2;
+                }
+                """.trimIndent()
+            )
+        }
+
+        val initialGrpcYaml = """
+            clapiMock: "1.0.0"
+            protocol: grpc
+            info:
+              name: "Billing gRPC Mock"
+            server:
+              host: "127.0.0.1"
+              port: 0
+            grpc:
+              reflectionEnabled: true
+              protoFiles:
+                - protos/service.proto
+              methods:
+                - id: get-invoice
+                  service: billing.BillingService
+                  method: GetInvoice
+                  response:
+                    status: OK
+                    body: '{"invoice_id":"{{req.body.invoice_id}}","status":"V1_PENDING"}'
+        """.trimIndent()
+
+        val created = state.mockServerManager.createFromYaml(initialGrpcYaml, storage = gitStorageExt)
+        assertTrue(created.valid, "Initial gRPC YAML should be valid: ${created.issues}")
+        val mockRecord = created.record
+
+        val exportedPath = WorkspaceRepository.exportMockServerToGitRepository(state, mockRecord)
+        assertTrue(File(exportedPath).exists(), "Expected exported mock.clapi.yaml at $exportedPath")
+        assertTrue(gitManager.commit(repoDir, "Add Billing gRPC mock and relative proto").isSuccess)
+        assertTrue(gitManager.push(repoDir, "main").isSuccess)
+        assertTrue(gitManager.checkStatus(repoDir).isClean)
+
+        // Start gRPC mock (resolves protos/service.proto relative to Git mock dir) & execute 20 live unary RPC calls
+        val runtime = state.mockServerManager.start(mockRecord.id)
+        assertTrue(runtime.isRunning, "gRPC Git mock should start cleanly: ${runtime.lastError}")
+        val port = runtime.boundPort!!
+
+        val grpcClient = NettyDynamicGrpcClient()
+        repeat(20) { idx ->
+            val resp = grpcClient.executeUnary(
+                GrpcCallRequest(
+                    requestId = "git-grpc-$idx",
+                    host = "127.0.0.1",
+                    port = port,
+                    useTls = false,
+                    protoFilePath = protoFile.absolutePath,
+                    fullMethodName = "billing.BillingService/GetInvoice",
+                    jsonPayload = """{"invoice_id":"inv-$idx"}""",
+                )
+            )
+            assertEquals(0, resp.statusCode, "RPC #$idx failed: ${resp.errorMessage}")
+            assertTrue(resp.responseJson.orEmpty().contains("V1_PENDING"))
+        }
+        assertEquals(20, state.mockServerManager.getTrafficSnapshot(mockRecord.id).size)
+        assertTrue(
+            gitManager.checkStatus(repoDir).isClean,
+            "20 gRPC calls must leave 0 dirty Git files",
+        )
+
+        // Teammate pushes updated mock.clapi.yaml from external clone
+        assertTrue(executor.execute(tempDir.absolutePath, listOf("clone", remoteUrl, externalCloneDir.absolutePath)).isSuccess)
+        executor.execute(externalCloneDir.absolutePath, listOf("config", "user.name", "Teammate"))
+        executor.execute(externalCloneDir.absolutePath, listOf("config", "user.email", "teammate@clapi.local"))
+        executor.execute(externalCloneDir.absolutePath, listOf("config", "commit.gpgsign", "false"))
+
+        val extYaml = File(externalCloneDir, "Billing_gRPC_Mock/mock.clapi.yaml")
+        assertTrue(extYaml.exists(), "Expected Billing_gRPC_Mock/mock.clapi.yaml in external clone")
+        extYaml.writeText(initialGrpcYaml.replace("V1_PENDING", "V2_PAID_PULLED"))
+
+        assertTrue(executor.execute(externalCloneDir.absolutePath, listOf("add", "-A")).isSuccess)
+        assertTrue(executor.execute(externalCloneDir.absolutePath, listOf("commit", "-m", "Update gRPC invoice status to V2")).isSuccess)
+        assertTrue(executor.execute(externalCloneDir.absolutePath, listOf("push", "origin", "main")).isSuccess)
+
+        // Pull in Clapi while gRPC mock is still running -> live hot-reload without restart
+        assertTrue(gitManager.pull(repoDir, "main").isSuccess)
+        val reloaded = WorkspaceRepository.reloadMockServersFromGitRepository(state, remoteUrl)
+        assertEquals(1, reloaded)
+
+        val afterPull = grpcClient.executeUnary(
+            GrpcCallRequest(
+                requestId = "git-grpc-after-pull",
+                host = "127.0.0.1",
+                port = port,
+                useTls = false,
+                protoFilePath = protoFile.absolutePath,
+                fullMethodName = "billing.BillingService/GetInvoice",
+                jsonPayload = """{"invoice_id":"inv-99"}""",
+            )
+        )
+        assertEquals(0, afterPull.statusCode)
+        assertTrue(
+            afterPull.responseJson.orEmpty().contains("V2_PAID_PULLED"),
+            "Expected live hot-reloaded V2_PAID_PULLED, got: ${afterPull.responseJson}",
+        )
+
+        state.mockServerManager.stop(mockRecord.id)
+        assertTrue(gitManager.checkStatus(repoDir).isClean)
     }
 
     private fun httpGet(url: String): Pair<Int, String> {

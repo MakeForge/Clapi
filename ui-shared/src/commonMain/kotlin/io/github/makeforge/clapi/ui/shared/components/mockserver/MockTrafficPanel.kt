@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.makeforge.clapi.core.model.HttpMethodType
+import io.github.makeforge.clapi.core.model.mockserver.MockProtocol
 import io.github.makeforge.clapi.core.model.mockserver.MockTrafficEntry
 import io.github.makeforge.clapi.ui.shared.components.IconButtonWithTooltip
 import io.github.makeforge.clapi.ui.shared.generated.resources.Res
@@ -221,10 +222,49 @@ private fun TrafficRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val methodEnum = runCatching { HttpMethodType.valueOf(entry.method.uppercase()) }.getOrNull()
-    val methodColor = if (methodEnum != null) httpMethodColor(methodEnum) else ClapiColors.Primary
-    val codeColor = statusCodeColor(entry.responseStatus)
-    val fullPath = if (entry.queryString.isNullOrBlank()) entry.path else "${entry.path}?${entry.queryString}"
+    val badgeText: String
+    val badgeColor: Color
+    val primaryLabel: String
+    val statusText: String
+    val statusColor: Color
+
+    when (entry.protocol) {
+        MockProtocol.GRAPHQL -> {
+            val opKind = entry.method.uppercase().ifBlank { "GQL" }
+            badgeText = when (opKind) {
+                "QUERY" -> "QUERY"
+                "MUTATION" -> "MUT"
+                "SUBSCRIPTION" -> "SUB"
+                else -> "GQL"
+            }
+            badgeColor = ClapiColors.MethodGraphQl
+            primaryLabel = entry.operationLabel?.takeIf { it.isNotBlank() }
+                ?: if (entry.queryString.isNullOrBlank()) entry.path else "${entry.path}?${entry.queryString}"
+            statusText = entry.responseStatusLabel?.takeIf { it.isNotBlank() } ?: "${entry.responseStatus}"
+            statusColor = statusCodeColor(entry.responseStatus)
+        }
+        MockProtocol.GRPC -> {
+            badgeText = "gRPC"
+            badgeColor = ClapiColors.BadgeGrpc
+            primaryLabel = entry.operationLabel?.takeIf { it.isNotBlank() } ?: entry.path
+            val grpcLabel = entry.responseStatusLabel?.takeIf { it.isNotBlank() }
+                ?: if (entry.responseStatus == 0) "OK" else "ERR(${entry.responseStatus})"
+            statusText = grpcLabel
+            statusColor = if (grpcLabel.equals("OK", ignoreCase = true) || entry.responseStatus == 0) {
+                ClapiColors.StatusSuccess
+            } else {
+                ClapiColors.Error
+            }
+        }
+        MockProtocol.HTTP -> {
+            val methodEnum = runCatching { HttpMethodType.valueOf(entry.method.uppercase()) }.getOrNull()
+            badgeText = entry.method.uppercase()
+            badgeColor = if (methodEnum != null) httpMethodColor(methodEnum) else ClapiColors.Primary
+            primaryLabel = if (entry.queryString.isNullOrBlank()) entry.path else "${entry.path}?${entry.queryString}"
+            statusText = "${entry.responseStatus}"
+            statusColor = statusCodeColor(entry.responseStatus)
+        }
+    }
 
     Row(
         modifier = modifier
@@ -238,16 +278,17 @@ private fun TrafficRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
-            text = entry.method.uppercase(),
-            color = methodColor,
+            text = badgeText,
+            color = badgeColor,
             fontSize = 10.sp,
             fontFamily = CodeFontFamily,
             fontWeight = FontWeight.Bold,
-            modifier = Modifier.width(44.dp),
+            maxLines = 1,
+            modifier = Modifier.width(46.dp),
         )
 
         Text(
-            text = fullPath,
+            text = primaryLabel,
             color = ClapiColors.OnSurface,
             fontSize = 12.sp,
             fontFamily = CodeFontFamily,
@@ -271,11 +312,12 @@ private fun TrafficRow(
         }
 
         Text(
-            text = "${entry.responseStatus}",
-            color = codeColor,
+            text = statusText,
+            color = statusColor,
             fontSize = 11.sp,
             fontFamily = CodeFontFamily,
             fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
         )
 
         Text(
@@ -351,7 +393,11 @@ private fun TrafficEntryDetail(
                     }
 
                     Text(
-                        text = Strings.t("mock_traffic_headers"),
+                        text = if (entry.protocol == MockProtocol.GRPC) {
+                            Strings.t("mock_traffic_metadata")
+                        } else {
+                            Strings.t("mock_traffic_headers")
+                        },
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = ClapiColors.OnSurfaceVariant,
@@ -371,6 +417,34 @@ private fun TrafficEntryDetail(
                                 color = ClapiColors.OnSurface,
                                 fontFamily = CodeFontFamily,
                             )
+                        }
+                    }
+
+                    if (selectedTab == 1 && (entry.protocol == MockProtocol.GRPC || entry.responseTrailers.isNotEmpty())) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = Strings.t("mock_traffic_trailers"),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = ClapiColors.OnSurfaceVariant,
+                            modifier = Modifier.testTag("mock-traffic-trailers-header"),
+                        )
+                        if (entry.responseTrailers.isEmpty()) {
+                            Text(
+                                text = "(none)",
+                                fontSize = 11.sp,
+                                color = ClapiColors.OnSurfaceDim,
+                                fontFamily = CodeFontFamily,
+                            )
+                        } else {
+                            entry.responseTrailers.forEach { trailer ->
+                                Text(
+                                    text = "${trailer.name}: ${trailer.value}",
+                                    fontSize = 11.sp,
+                                    color = ClapiColors.OnSurface,
+                                    fontFamily = CodeFontFamily,
+                                )
+                            }
                         }
                     }
 

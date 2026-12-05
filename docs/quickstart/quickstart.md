@@ -28,12 +28,12 @@ Already have API collections in **Postman** or **Insomnia**, or as an **OpenAPI*
 
 Clapi supports multiple first-class protocol types. You can create:
 
-- [HTTP / REST](/request-types/http/): Compose standard REST requests with query parameters, headers, and body payloads.
-- [GraphQL](/request-types/graphql/): Query, mutate, and introspect GraphQL endpoints with a dedicated query & variable editor.
-- [WebSocket](/request-types/websocket/): Connect to bidirectional WebSocket streams, inspect frame timelines, and send live messages.
-- [gRPC](/request-types/grpc/): Load Protocol Buffers or use Server Reflection to invoke unary and streaming RPC methods.
-- [RabbitMQ](/request-types/rabbitmq/): Publish to exchanges, subscribe to live queues with manual acknowledgments, and execute correlated RPC calls over AMQP 0-9-1.
-- [Model Context Protocol (MCP)](/request-types/mcp/): Connect to MCP servers, discover AI tools, read resources, and test prompts.
+- [HTTP / REST](/protocols/http/): Compose standard REST requests with query parameters, headers, and body payloads.
+- [GraphQL](/protocols/graphql/): Query, mutate, and introspect GraphQL endpoints with a dedicated query & variable editor.
+- [WebSocket](/protocols/websocket/): Connect to bidirectional WebSocket streams, inspect frame timelines, and send live messages.
+- [gRPC](/protocols/grpc/): Load Protocol Buffers or use Server Reflection to invoke unary and streaming RPC methods.
+- [RabbitMQ](/protocols/rabbitmq/): Publish to exchanges, subscribe to live queues with manual acknowledgments, and execute correlated RPC calls over AMQP 0-9-1.
+- [Model Context Protocol (MCP)](/protocols/mcp/): Connect to MCP servers, discover AI tools, read resources, and test prompts.
 
 ### Example: Creating an HTTP Request
 

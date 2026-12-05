@@ -40,7 +40,7 @@ Clapi's interface is designed specifically for desktop ergonomics, minimal visua
 
 The sidebar organizes your API assets into four collapsible sections:
 - **Collections**: Your API tree containing root collections, nested folders, and request items.
-- **Mock Servers**: Local YAML-defined [HTTP Mock Servers](/mock-servers/) with one-click Start/Stop, live port badges, Git sync, and real-time traffic inspection.
+- **Mock Servers**: Local YAML-defined [Mock Servers](/automation/mock-servers/) (HTTP, GraphQL & gRPC) with one-click Start/Stop, live port badges, Git sync, and real-time traffic inspection.
 - **Environments**: Global, environment, and secret variable stores.
 - **History**: Chronological log of recent dispatched requests with one-click re-opening.
 

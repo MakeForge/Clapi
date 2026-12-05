@@ -13,6 +13,7 @@ import io.github.makeforge.clapi.core.model.ExecutionHistoryDetail
 import io.github.makeforge.clapi.core.model.HttpMethodType
 import io.github.makeforge.clapi.core.model.McpConnectionConfig
 import io.github.makeforge.clapi.core.model.RequestKind
+import io.github.makeforge.clapi.core.model.mockserver.MockProtocol
 import io.github.makeforge.clapi.core.model.ResponseDefinition
 import io.github.makeforge.clapi.core.model.WebSocketLogMessage
 import io.github.makeforge.clapi.core.model.opencollection.OAuth2CredentialsPlacement
@@ -74,6 +75,7 @@ class RequestTabState(
     // ── Mock Server tab state (dedicated discriminator; keeps RequestKind untouched) ──
     var mockServerId by mutableStateOf<String?>(null)
     val isMockServerTab: Boolean get() = !mockServerId.isNullOrBlank()
+    var mockServerProtocol by mutableStateOf(MockProtocol.HTTP)
     var mockServerYamlDraft by mutableStateOf("")
     var mockServerRevisionSynced by mutableLongStateOf(0L)
     var mockServerSaveAction: (() -> Unit)? = null

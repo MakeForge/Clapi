@@ -12,7 +12,7 @@ description: Persist mock servers standalone without altering OpenCollection fil
 
 ## Dedicated Standalone Storage
 
-Clapi keeps HTTP mock server definitions completely separate from OpenCollection v1.0.0 documents:
+Clapi keeps mock server definitions (HTTP, GraphQL, and gRPC) completely separate from OpenCollection v1.0.0 documents:
 
 - **Workspace Collections**: Stored in `workspace.json` (100% OpenCollection v1.0.0 schema compliant—never polluted with mock server metadata).
 - **Local Mock Servers**: Stored in a dedicated sibling file, `mock-servers.json`, in your Clapi workspace directory (`~/.clapi/mock-servers.json` by default).
@@ -26,9 +26,15 @@ A Git-synced mock server exports a single clean, human-readable YAML file inside
 <git-repo>/
 ├── Payments_API/
 │   └── collection.opencollection.yaml    # OpenCollection v1.0.0 Collection
-└── Payments_Mock/
-    └── mock.clapi.yaml                   # Portable clapiMock v1.0.0 definition
+├── Payments_Mock/
+│   └── mock.clapi.yaml                   # Portable HTTP or GraphQL mock
+└── Billing_gRPC_Mock/
+    ├── mock.clapi.yaml                   # References protos/billing.proto
+    └── protos/
+        └── billing.proto                 # Relative .proto resolved inside mock folder
 ```
+
+Relative `.proto` files (`grpc.protoFiles`, `grpc.importPaths`) and GraphQL SDL files (`graphql.schemaFile`) resolve relative to `<git-repo>/<sanitizedMockName>/` so teammates and CI pipelines can clone the same repository on any OS without absolute paths.
 
 You can choose either workflow:
 - **Shared Repository**: Point a Collection and one or more Mock Servers at the exact same Git remote URL and branch so API requests and their mock counterparts evolve together in the same pull requests.
@@ -46,9 +52,9 @@ You can choose either workflow:
 Once configured for Git Sync:
 
 - The **Sidebar Git Status Indicator** shows the active branch and a dirty indicator dot whenever `mock.clapi.yaml` has uncommitted edits.
-- Starting the mock server, serving hundreds of HTTP requests, inspecting traffic, and stopping the server produces **zero dirty Git files** because runtime traffic and bound ephemeral ports are never written into the repository.
+- Starting the mock server, serving hundreds of HTTP, GraphQL, or gRPC requests, inspecting traffic, and stopping the server produces **zero dirty Git files** because runtime traffic and bound ephemeral ports are never written into the repository.
 - Click the Git status bar to open the **Git Sync Dialog**, review changed files (grouped by Collection and Mock Server name), commit, push, or pull.
-- **Live Hot-Reload on Pull**: When you pull remote changes to `mock.clapi.yaml` while a mock server is running, Clapi automatically reloads the YAML definition, updates the open editor (or prompts if you have unsaved edits), and **hot-reloads the running HTTP server** without restarting it.
+- **Live Hot-Reload on Pull**: When you pull remote changes to `mock.clapi.yaml` (or relative `.proto` / `.graphql` schema files) while a mock server is running, Clapi automatically reloads the definition, updates the open editor (or prompts if you have unsaved edits), and **hot-reloads the running HTTP, GraphQL, or gRPC server** without restarting it.
 
 ### Example Portable `mock.clapi.yaml`
 

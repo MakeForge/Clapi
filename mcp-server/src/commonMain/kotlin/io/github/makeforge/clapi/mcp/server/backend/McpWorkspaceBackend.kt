@@ -1,6 +1,8 @@
 package io.github.makeforge.clapi.mcp.server.backend
 
 import io.github.makeforge.clapi.core.model.ResponseMetrics
+import io.github.makeforge.clapi.core.model.mockserver.GraphQlMockOperation
+import io.github.makeforge.clapi.core.model.mockserver.GrpcMockMethod
 import io.github.makeforge.clapi.core.model.opencollection.DynamicVariableParameter
 import io.github.makeforge.clapi.core.scripting.AssertionResult
 import kotlinx.serialization.Serializable
@@ -729,6 +731,7 @@ data class MockSchemaResourceDto(
     val jsonSchema: String,
     val templateSyntax: String,
     val exampleYaml: String,
+    val examples: Map<String, String> = emptyMap(),
 )
 
 @Serializable
@@ -780,8 +783,12 @@ data class PatchMockRouteInput(
     val action: String,
     val routeId: String? = null,
     val route: PatchMockRoutePayloadDto? = null,
+    val graphqlOperation: GraphQlMockOperation? = null,
+    val grpcMethod: GrpcMockMethod? = null,
     val method: String? = null,
     val path: String? = null,
+    val operationName: String? = null,
+    val service: String? = null,
 )
 
 @Serializable
@@ -811,10 +818,12 @@ data class GetMockTrafficInput(
 data class SanitizedMockTrafficEntryDto(
     val id: String,
     val timestampEpochMs: Long,
+    val protocol: String = "http",
     val clientAddress: String,
     val method: String,
     val path: String,
     val queryString: String = "",
+    val operationLabel: String? = null,
     val requestHeaders: List<SanitizedKeyValueDto> = emptyList(),
     val requestBodyPreview: String = "",
     val requestBodyTruncated: Boolean = false,
@@ -822,7 +831,9 @@ data class SanitizedMockTrafficEntryDto(
     val matchedRouteId: String? = null,
     val matchedRoutePattern: String? = null,
     val responseStatus: Int,
+    val responseStatusLabel: String? = null,
     val responseHeaders: List<SanitizedKeyValueDto> = emptyList(),
+    val responseTrailers: List<SanitizedKeyValueDto> = emptyList(),
     val responseBodyPreview: String = "",
     val responseBodyTruncated: Boolean = false,
     val durationMs: Long = 0L,
@@ -889,7 +900,11 @@ interface McpWorkspaceBackend {
     suspend fun getMockSchema(): MockSchemaResourceDto =
         throw UnsupportedOperationException("Mock server operations are not configured on this backend")
 
-    suspend fun listMockServers(runningOnly: Boolean = false, query: String? = null): List<MockServerSummaryDto> =
+    suspend fun listMockServers(
+        runningOnly: Boolean = false,
+        query: String? = null,
+        protocol: String? = null,
+    ): List<MockServerSummaryDto> =
         throw UnsupportedOperationException("Mock server operations are not configured on this backend")
 
     suspend fun getMockServer(idOrName: String): MockServerDetailDto =

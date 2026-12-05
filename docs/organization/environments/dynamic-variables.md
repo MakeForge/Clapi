@@ -47,7 +47,7 @@ Built-in dynamic variables start with a `$` prefix and require no setup. Every o
 | **Random Colors & Lorem** | <code v-pre>{{$randomColor}}</code>, <code v-pre>{{$randomHexColor}}</code>, <code v-pre>{{$randomLoremWord}}</code>, <code v-pre>{{$randomLoremSentence}}</code> | Named color, `#RRGGBB` hex color, lorem word, or sentence | `#3A7BD5` |
 
 > [!TIP]
-> All built-in and Faker dynamic variables work identically in standard API requests and in [Local HTTP Mock Server responses](/mock-servers/dynamic-responses).
+> All built-in and Faker dynamic variables work identically in standard API requests and in [Local Mock Server responses](/automation/mock-servers/dynamic-responses).
 
 ### Built-in Usage Example
 

@@ -3,6 +3,7 @@ package io.github.makeforge.clapi.core.storage.mockserver
 import io.github.makeforge.clapi.core.model.mockserver.HttpMockResponse
 import io.github.makeforge.clapi.core.model.mockserver.HttpMockRoute
 import io.github.makeforge.clapi.core.model.mockserver.MockHeader
+import io.github.makeforge.clapi.core.model.mockserver.MockProtocol
 import io.github.makeforge.clapi.core.model.mockserver.MockServerConfig
 import io.github.makeforge.clapi.core.model.mockserver.MockServerDocument
 import io.github.makeforge.clapi.core.model.mockserver.MockServerInfo
@@ -175,5 +176,60 @@ class MockServerStorageTest {
         } finally {
             tempDir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun starterYamlValidatesAndRoundTripsForGraphQlAndGrpc() {
+        val gqlYaml = MockServerSerializer.starterYaml("Storefront GraphQL", port = 0, protocol = MockProtocol.GRAPHQL)
+        val gqlParsed = MockServerSerializer.parseAndValidate(gqlYaml)
+        assertTrue(gqlParsed.isValid, "GraphQL starter YAML should be valid: ${gqlParsed.issues}")
+        assertEquals(MockProtocol.GRAPHQL, gqlParsed.document!!.protocol)
+        assertEquals("/graphql", gqlParsed.document!!.graphql?.endpoint)
+        assertEquals(3, gqlParsed.document!!.graphql?.operations?.size)
+
+        val gqlRoundTrip = MockServerSerializer.parseAndValidate(MockServerSerializer.serializeYaml(gqlParsed.document!!))
+        assertTrue(gqlRoundTrip.isValid, "Round-tripped GraphQL YAML should remain valid: ${gqlRoundTrip.issues}")
+
+        val grpcYaml = MockServerSerializer.starterYaml("Users gRPC", port = 0, protocol = MockProtocol.GRPC)
+        val grpcParsed = MockServerSerializer.parseAndValidate(grpcYaml)
+        assertTrue(grpcParsed.isValid, "gRPC starter YAML should be valid: ${grpcParsed.issues}")
+        assertEquals(MockProtocol.GRPC, grpcParsed.document!!.protocol)
+        assertEquals(1, grpcParsed.document!!.grpc?.inlineProtos?.size)
+        assertEquals(2, grpcParsed.document!!.grpc?.methods?.size)
+
+        val grpcRoundTrip = MockServerSerializer.parseAndValidate(MockServerSerializer.serializeYaml(grpcParsed.document!!))
+        assertTrue(grpcRoundTrip.isValid, "Round-tripped gRPC YAML should remain valid: ${grpcRoundTrip.issues}")
+    }
+
+    @Test
+    fun semanticValidationRejectsMismatchedProtocolBlocksAndMissingGrpcProtoSources() {
+        val missingProtoYaml = """
+            clapiMock: "1.0.0"
+            protocol: grpc
+            info:
+              name: "Empty gRPC"
+            grpc:
+              methods: []
+        """.trimIndent()
+        val missingProto = MockServerSerializer.parseAndValidate(missingProtoYaml)
+        assertFalse(missingProto.isValid)
+        assertTrue(missingProto.issues.any { it.keyword == "protoSourceRequired" })
+
+        val mismatchYaml = """
+            clapiMock: "1.0.0"
+            protocol: graphql
+            info:
+              name: "Mismatched"
+            routes:
+              - method: GET
+                path: /health
+                response:
+                  status: 200
+            graphql:
+              operations: []
+        """.trimIndent()
+        val mismatch = MockServerSerializer.parseAndValidate(mismatchYaml)
+        assertFalse(mismatch.isValid)
+        assertTrue(mismatch.issues.any { it.keyword == "protocolMismatch" })
     }
 }

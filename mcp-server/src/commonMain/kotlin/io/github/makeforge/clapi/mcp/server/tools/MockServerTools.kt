@@ -2,6 +2,8 @@ package io.github.makeforge.clapi.mcp.server.tools
 
 import io.github.makeforge.clapi.core.model.McpTool
 import io.github.makeforge.clapi.core.model.McpToolResult
+import io.github.makeforge.clapi.core.model.mockserver.GraphQlMockOperation
+import io.github.makeforge.clapi.core.model.mockserver.GrpcMockMethod
 import io.github.makeforge.clapi.mcp.server.McpToolProvider
 import io.github.makeforge.clapi.mcp.server.backend.ClearMockTrafficResultDto
 import io.github.makeforge.clapi.mcp.server.backend.ControlMockServerInput
@@ -53,13 +55,22 @@ object MockServerTools : McpToolProvider {
         McpTool(
             name = "clapi_list_mock_servers",
             title = "List Mock Servers",
-            description = "Lists local HTTP mock servers with runtime status, bound host/port, endpoint URL, route counts, and storage type.",
+            description = "Lists local HTTP, GraphQL, and gRPC mock servers with runtime status, bound host/port, endpoint URL, route/operation/method counts, and storage type.",
             inputSchema = buildJsonObject {
                 put("type", "object")
                 put("properties", buildJsonObject {
                     put("runningOnly", buildJsonObject {
                         put("type", "boolean")
                         put("description", "If true, return only currently running mock servers.")
+                    })
+                    put("protocol", buildJsonObject {
+                        put("type", "string")
+                        put("enum", buildJsonArray {
+                            add(JsonPrimitive("http"))
+                            add(JsonPrimitive("graphql"))
+                            add(JsonPrimitive("grpc"))
+                        })
+                        put("description", "Optional protocol filter: 'http', 'graphql', or 'grpc'.")
                     })
                     put("query", buildJsonObject {
                         put("type", "string")
@@ -86,7 +97,7 @@ object MockServerTools : McpToolProvider {
         McpTool(
             name = "clapi_upsert_mock_server",
             title = "Upsert Mock Server from YAML",
-            description = "Creates or updates an HTTP mock server from a complete clapiMock v1.0.0 YAML document. Supports validateOnly=true dry-run mode and immediately hot-reloads a running server when valid. Read clapi://mocks/schema first for exact YAML syntax.",
+            description = "Creates or updates an HTTP, GraphQL, or gRPC mock server from a complete clapiMock v1.0.0 YAML document. Supports validateOnly=true dry-run mode (including .proto compilation check for gRPC) and immediately hot-reloads a running server when valid. Read clapi://mocks/schema first for exact YAML syntax.",
             inputSchema = buildJsonObject {
                 put("type", "object")
                 put("required", buildJsonArray { add(JsonPrimitive("yaml")) })
@@ -113,7 +124,7 @@ object MockServerTools : McpToolProvider {
         McpTool(
             name = "clapi_patch_mock_route",
             title = "Patch Mock Route",
-            description = "Adds, updates, or removes a single HTTP route inside a mock server without rewriting the full YAML file, hot-reloading immediately if running.",
+            description = "Adds, updates, or removes a single HTTP route, GraphQL operation, or gRPC method inside a mock server without rewriting the full YAML file, hot-reloading immediately if running.",
             inputSchema = buildJsonObject {
                 put("type", "object")
                 put("required", buildJsonArray {
@@ -135,19 +146,35 @@ object MockServerTools : McpToolProvider {
                     })
                     put("routeId", buildJsonObject {
                         put("type", "string")
-                        put("description", "Optional route id to match or assign.")
+                        put("description", "Optional route/operation/method id to match or assign.")
                     })
                     put("method", buildJsonObject {
                         put("type", "string")
-                        put("description", "HTTP method for delete when routeId is omitted.")
+                        put("description", "HTTP method (for HTTP delete) or gRPC RPC method name (for gRPC delete) when routeId is omitted.")
                     })
                     put("path", buildJsonObject {
                         put("type", "string")
-                        put("description", "Route path for delete when routeId is omitted.")
+                        put("description", "HTTP route path for delete when routeId is omitted.")
+                    })
+                    put("operationName", buildJsonObject {
+                        put("type", "string")
+                        put("description", "GraphQL operationName for delete when routeId is omitted.")
+                    })
+                    put("service", buildJsonObject {
+                        put("type", "string")
+                        put("description", "Fully qualified gRPC service name for delete when routeId is omitted.")
                     })
                     put("route", buildJsonObject {
                         put("type", "object")
-                        put("description", "Route definition object required when action='upsert' (method, path, response, optional id, name, enabled, delayMs).")
+                        put("description", "HTTP route definition object for protocol='http' when action='upsert'.")
+                    })
+                    put("graphqlOperation", buildJsonObject {
+                        put("type", "object")
+                        put("description", "GraphQL operation object (operationName, operationType, match, delayMs, response) for protocol='graphql' when action='upsert'.")
+                    })
+                    put("grpcMethod", buildJsonObject {
+                        put("type", "object")
+                        put("description", "gRPC method object (service, method, match, delayMs, response) for protocol='grpc' when action='upsert'.")
                     })
                 })
             },
@@ -269,7 +296,8 @@ object MockServerTools : McpToolProvider {
             "clapi_list_mock_servers" -> {
                 val runningOnly = (args["runningOnly"] as? JsonPrimitive)?.booleanOrNull ?: false
                 val query = (args["query"] as? JsonPrimitive)?.contentOrNull
-                val servers = backend.listMockServers(runningOnly = runningOnly, query = query)
+                val protocol = (args["protocol"] as? JsonPrimitive)?.contentOrNull
+                val servers = backend.listMockServers(runningOnly = runningOnly, query = query, protocol = protocol)
                 WorkspaceTools.okResult(
                     json.encodeToJsonElement(ListMockServersResponseDto.serializer(), ListMockServersResponseDto(servers))
                 )
@@ -305,15 +333,27 @@ object MockServerTools : McpToolProvider {
                 val routeId = (args["routeId"] as? JsonPrimitive)?.contentOrNull
                 val method = (args["method"] as? JsonPrimitive)?.contentOrNull
                 val path = (args["path"] as? JsonPrimitive)?.contentOrNull
+                val operationName = (args["operationName"] as? JsonPrimitive)?.contentOrNull
+                val service = (args["service"] as? JsonPrimitive)?.contentOrNull
                 val routePayload = (args["route"] as? JsonObject)?.let(::parseRoutePayload)
+                val gqlOp = (args["graphqlOperation"] as? JsonObject)?.let {
+                    json.decodeFromJsonElement(GraphQlMockOperation.serializer(), it)
+                }
+                val grpcMethod = (args["grpcMethod"] as? JsonObject)?.let {
+                    json.decodeFromJsonElement(GrpcMockMethod.serializer(), it)
+                }
                 val res = backend.patchMockRoute(
                     PatchMockRouteInput(
                         mockId = mockId,
                         action = action,
                         routeId = routeId,
                         route = routePayload,
+                        graphqlOperation = gqlOp,
+                        grpcMethod = grpcMethod,
                         method = method,
                         path = path,
+                        operationName = operationName,
+                        service = service,
                     )
                 )
                 val elem = json.encodeToJsonElement(UpsertMockServerResultDto.serializer(), res)

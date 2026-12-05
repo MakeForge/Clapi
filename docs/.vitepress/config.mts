@@ -35,27 +35,27 @@ export default defineConfig({
     appearance: 'dark',
     nav: [
       {
-        text: 'Getting Started',
+        text: 'Quickstart',
         items: [
-          { text: 'Installation', link: '/guide/installation' },
-          { text: 'Quickstart', link: '/guide/quickstart' },
-          { text: 'Migrating to Clapi', link: '/guide/migrate-to-clapi' },
-          { text: 'Core Concepts', link: '/guide/core-concepts' }
+          { text: 'Installation', link: '/quickstart/installation' },
+          { text: 'Quickstart', link: '/quickstart/quickstart' },
+          { text: 'Migrating to Clapi', link: '/quickstart/migrate-to-clapi' },
+          { text: 'Core Concepts', link: '/quickstart/core-concepts' }
         ],
-        activeMatch: '/guide/'
+        activeMatch: '/quickstart/'
       },
       {
-        text: 'Request Types',
+        text: 'Protocols',
         items: [
-          { text: 'HTTP / REST', link: '/request-types/http/' },
-          { text: 'GraphQL', link: '/request-types/graphql/' },
-          { text: 'WebSocket', link: '/request-types/websocket/' },
-          { text: 'gRPC', link: '/request-types/grpc/' },
-          { text: 'RabbitMQ (AMQP)', link: '/request-types/rabbitmq/' },
-          { text: 'Model Context Protocol (MCP)', link: '/request-types/mcp/' },
-          { text: 'Realtime Streams (SSE/MQTT)', link: '/request-types/realtime/' }
+          { text: 'HTTP / REST', link: '/protocols/http/' },
+          { text: 'GraphQL', link: '/protocols/graphql/' },
+          { text: 'WebSocket', link: '/protocols/websocket/' },
+          { text: 'gRPC', link: '/protocols/grpc/' },
+          { text: 'RabbitMQ (AMQP)', link: '/protocols/rabbitmq/' },
+          { text: 'Model Context Protocol (MCP)', link: '/protocols/mcp/' },
+          { text: 'Realtime Streams (SSE/MQTT)', link: '/protocols/realtime/' }
         ],
-        activeMatch: '/request-types/'
+        activeMatch: '/protocols/'
       },
       {
         text: 'Organization',
@@ -90,24 +90,37 @@ export default defineConfig({
         activeMatch: '/organization/'
       },
       {
-        text: 'Mock Servers',
-        items: [
-          { text: 'Overview & Quickstart', link: '/mock-servers/' },
-          { text: 'YAML Schema Reference', link: '/mock-servers/yaml-reference' },
-          { text: 'Dynamic Responses & Faker', link: '/mock-servers/dynamic-responses' },
-          { text: 'Storage & Git Sync', link: '/mock-servers/git-sync' },
-          { text: 'MCP Automation', link: '/mock-servers/mcp-automation' }
-        ],
-        activeMatch: '/mock-servers/'
-      },
-      {
         text: 'Automation',
         items: [
-          { text: 'V8 Scripting Engine', link: '/automation/engine-architecture' },
-          { text: 'Pre-Request Scripting', link: '/automation/pre-request' },
-          { text: 'Post-Response Assertions', link: '/automation/post-response-tests' },
-          { text: 'Scripting API Reference', link: '/automation/api-reference' },
-          { text: 'MCP Server', link: '/automation/mcp-server' }
+          {
+            text: 'MCP Server',
+            items: [
+              { text: 'Overview & Setup', link: '/automation/mcp-server/' },
+              { text: 'Resources', link: '/automation/mcp-server/resources' },
+              { text: 'Tools', link: '/automation/mcp-server/tools' }
+            ]
+          },
+          {
+            text: 'Mock Servers',
+            items: [
+              { text: 'Overview & Quickstart', link: '/automation/mock-servers/' },
+              { text: 'HTTP Mock Server', link: '/automation/mock-servers/http' },
+              { text: 'GraphQL Mock Server', link: '/automation/mock-servers/graphql' },
+              { text: 'gRPC Mock Server', link: '/automation/mock-servers/grpc' },
+              { text: 'YAML Schema Reference', link: '/automation/mock-servers/yaml-reference' },
+              { text: 'Dynamic Responses & Faker', link: '/automation/mock-servers/dynamic-responses' },
+              { text: 'Storage & Git Sync', link: '/automation/mock-servers/git-sync' }
+            ]
+          },
+          {
+            text: 'Scripting',
+            items: [
+              { text: 'V8 Scripting Engine', link: '/automation/engine-architecture' },
+              { text: 'Pre-Request Scripting', link: '/automation/pre-request' },
+              { text: 'Post-Response Assertions', link: '/automation/post-response-tests' },
+              { text: 'Scripting API Reference', link: '/automation/api-reference' }
+            ]
+          }
         ],
         activeMatch: '/automation/'
       },
@@ -117,110 +130,109 @@ export default defineConfig({
           { text: 'Keyboard Shortcuts', link: '/settings/shortcuts' },
           { text: 'Settings & Proxy', link: '/settings/settings' },
           { text: 'Import & Export', link: '/settings/import-export/import' },
+          {
+            text: 'About',
+            items: [
+              { text: 'SBOM & Vulnerability Audits', link: '/settings/about/sbom-vulnerabilities' },
+              { text: 'Zero Telemetry Guarantee', link: '/settings/about/zero-telemetry' },
+              { text: 'Techstack', link: '/settings/about/techstack' },
+              { text: 'Encrypted Credentials', link: '/settings/about/encrypted-credentials' }
+            ]
+          }
         ],
         activeMatch: '/settings/'
-      },
-      {
-        text: 'About',
-        items: [
-          { text: 'SBOM & Vulnerability Audits', link: '/about/sbom-vulnerabilities' },
-          { text: 'Zero Telemetry Guarantee', link: '/about/zero-telemetry' },
-          { text: 'Techstack', link: '/about/techstack' },
-          { text: 'Encrypted Credentials', link: '/about/encrypted-credentials' }
-        ],
-        activeMatch: '/about/'
       }
     ],
 
     sidebar: {
-      '/guide/': [
+      '/quickstart/': [
         {
-          text: 'Getting Started',
+          text: 'Quickstart',
           items: [
-            { text: 'Installation', link: '/guide/installation' },
-            { text: 'Quickstart', link: '/guide/quickstart' },
-            { text: 'Migrating to Clapi', link: '/guide/migrate-to-clapi' },
-            { text: 'Core Concepts', link: '/guide/core-concepts' }
+            { text: 'Installation', link: '/quickstart/installation' },
+            { text: 'Quickstart', link: '/quickstart/quickstart' },
+            { text: 'Migrating to Clapi', link: '/quickstart/migrate-to-clapi' },
+            { text: 'Core Concepts', link: '/quickstart/core-concepts' }
           ]
         }
       ],
-      '/request-types/': [
+      '/protocols/': [
         {
           text: 'HTTP / REST',
           collapsed: false,
           items: [
-            { text: 'HTTP Overview', link: '/request-types/http/' },
-            { text: 'URL Parameters & Query', link: '/request-types/http/parameters' },
-            { text: 'Headers & Inheritance', link: '/request-types/http/headers' },
-            { text: 'Request Body Formats', link: '/request-types/http/body' },
-            { text: 'Authentication Methods', link: '/request-types/http/authentication' },
-            { text: 'Response Viewer & Metrics', link: '/request-types/http/response-viewer' },
-            { text: 'cURL Integration', link: '/request-types/http/curl' }
+            { text: 'HTTP Overview', link: '/protocols/http/' },
+            { text: 'URL Parameters & Query', link: '/protocols/http/parameters' },
+            { text: 'Headers & Inheritance', link: '/protocols/http/headers' },
+            { text: 'Request Body Formats', link: '/protocols/http/body' },
+            { text: 'Authentication Methods', link: '/protocols/http/authentication' },
+            { text: 'Response Viewer & Metrics', link: '/protocols/http/response-viewer' },
+            { text: 'cURL Integration', link: '/protocols/http/curl' }
           ]
         },
         {
           text: 'GraphQL',
           collapsed: false,
           items: [
-            { text: 'GraphQL Overview', link: '/request-types/graphql/' },
-            { text: 'Query & Mutation Editor', link: '/request-types/graphql/queries' },
-            { text: 'Query Variables', link: '/request-types/graphql/variables' },
-            { text: 'Schema Introspection', link: '/request-types/graphql/introspection' },
-            { text: 'GraphQL Authentication', link: '/request-types/graphql/auth' }
+            { text: 'GraphQL Overview', link: '/protocols/graphql/' },
+            { text: 'Query & Mutation Editor', link: '/protocols/graphql/queries' },
+            { text: 'Query Variables', link: '/protocols/graphql/variables' },
+            { text: 'Schema Introspection', link: '/protocols/graphql/introspection' },
+            { text: 'GraphQL Authentication', link: '/protocols/graphql/auth' }
           ]
         },
         {
           text: 'WebSocket',
           collapsed: false,
           items: [
-            { text: 'WebSocket Overview', link: '/request-types/websocket/' },
-            { text: 'Connection & Handshake', link: '/request-types/websocket/connection' },
-            { text: 'Message Composer', link: '/request-types/websocket/composer' },
-            { text: 'Live Stream Log & Filter', link: '/request-types/websocket/message-log' },
-            { text: 'Lifecycle & Heartbeats', link: '/request-types/websocket/lifecycle' }
+            { text: 'WebSocket Overview', link: '/protocols/websocket/' },
+            { text: 'Connection & Handshake', link: '/protocols/websocket/connection' },
+            { text: 'Message Composer', link: '/protocols/websocket/composer' },
+            { text: 'Live Stream Log & Filter', link: '/protocols/websocket/message-log' },
+            { text: 'Lifecycle & Heartbeats', link: '/protocols/websocket/lifecycle' }
           ]
         },
         {
           text: 'gRPC',
           collapsed: false,
           items: [
-            { text: 'gRPC Overview', link: '/request-types/grpc/' },
-            { text: 'Protobuf Management', link: '/request-types/grpc/proto-management' },
-            { text: 'Server Reflection', link: '/request-types/grpc/reflection' },
-            { text: 'Method Selection & RPC', link: '/request-types/grpc/method-invocation' },
-            { text: 'JSON-to-Protobuf Composer', link: '/request-types/grpc/message-composer' },
-            { text: 'Metadata & Headers', link: '/request-types/grpc/metadata' },
-            { text: 'TLS & Client Certificates', link: '/request-types/grpc/tls' }
+            { text: 'gRPC Overview', link: '/protocols/grpc/' },
+            { text: 'Protobuf Management', link: '/protocols/grpc/proto-management' },
+            { text: 'Server Reflection', link: '/protocols/grpc/reflection' },
+            { text: 'Method Selection & RPC', link: '/protocols/grpc/method-invocation' },
+            { text: 'JSON-to-Protobuf Composer', link: '/protocols/grpc/message-composer' },
+            { text: 'Metadata & Headers', link: '/protocols/grpc/metadata' },
+            { text: 'TLS & Client Certificates', link: '/protocols/grpc/tls' }
           ]
         },
         {
           text: 'RabbitMQ (AMQP)',
           collapsed: false,
           items: [
-            { text: 'RabbitMQ Overview', link: '/request-types/rabbitmq/' },
-            { text: 'Publish & Subscribe', link: '/request-types/rabbitmq/publish-subscribe' },
-            { text: 'RPC (Request-Reply)', link: '/request-types/rabbitmq/rpc' },
-            { text: 'Authentication & TLS', link: '/request-types/rabbitmq/auth' }
+            { text: 'RabbitMQ Overview', link: '/protocols/rabbitmq/' },
+            { text: 'Publish & Subscribe', link: '/protocols/rabbitmq/publish-subscribe' },
+            { text: 'RPC (Request-Reply)', link: '/protocols/rabbitmq/rpc' },
+            { text: 'Authentication & TLS', link: '/protocols/rabbitmq/auth' }
           ]
         },
         {
           text: 'Model Context Protocol (MCP)',
           collapsed: false,
           items: [
-            { text: 'MCP Overview', link: '/request-types/mcp/' },
-            { text: 'Transports (HTTP, SSE, Stdio)', link: '/request-types/mcp/transports' },
-            { text: 'Tools Discovery & Execution', link: '/request-types/mcp/tools' },
-            { text: 'Resources & Subscriptions', link: '/request-types/mcp/resources' },
-            { text: 'Prompts & LLM Sampling', link: '/request-types/mcp/prompts' },
-            { text: 'MCP OAuth 2.1 & Auth', link: '/request-types/mcp/auth' },
-            { text: 'JSON-RPC Activity Log', link: '/request-types/mcp/activity-log' }
+            { text: 'MCP Overview', link: '/protocols/mcp/' },
+            { text: 'Transports (HTTP, SSE, Stdio)', link: '/protocols/mcp/transports' },
+            { text: 'Tools Discovery & Execution', link: '/protocols/mcp/tools' },
+            { text: 'Resources & Subscriptions', link: '/protocols/mcp/resources' },
+            { text: 'Prompts & LLM Sampling', link: '/protocols/mcp/prompts' },
+            { text: 'MCP OAuth 2.1 & Auth', link: '/protocols/mcp/auth' },
+            { text: 'JSON-RPC Activity Log', link: '/protocols/mcp/activity-log' }
           ]
         },
         {
           text: 'Realtime Streams',
           collapsed: false,
           items: [
-            { text: 'SSE, Socket.IO & MQTT', link: '/request-types/realtime/' }
+            { text: 'SSE, Socket.IO & MQTT', link: '/protocols/realtime/' }
           ]
         }
       ],
@@ -252,27 +264,34 @@ export default defineConfig({
           ]
         }
       ],
-      '/mock-servers/': [
-        {
-          text: 'HTTP Mock Servers',
-          items: [
-            { text: 'Overview & Quickstart', link: '/mock-servers/' },
-            { text: 'YAML Schema Reference', link: '/mock-servers/yaml-reference' },
-            { text: 'Dynamic Responses & Faker', link: '/mock-servers/dynamic-responses' },
-            { text: 'Storage & Git Sync', link: '/mock-servers/git-sync' },
-            { text: 'MCP Automation', link: '/mock-servers/mcp-automation' }
-          ]
-        }
-      ],
       '/automation/': [
         {
-          text: 'Automation',
+          text: 'MCP Server',
+          items: [
+            { text: 'Overview & Setup', link: '/automation/mcp-server/' },
+            { text: 'Resources', link: '/automation/mcp-server/resources' },
+            { text: 'Tools', link: '/automation/mcp-server/tools' }
+          ]
+        },
+        {
+          text: 'Mock Servers',
+          items: [
+            { text: 'Overview & Quickstart', link: '/automation/mock-servers/' },
+            { text: 'HTTP Mock Server', link: '/automation/mock-servers/http' },
+            { text: 'GraphQL Mock Server', link: '/automation/mock-servers/graphql' },
+            { text: 'gRPC Mock Server', link: '/automation/mock-servers/grpc' },
+            { text: 'YAML Schema Reference', link: '/automation/mock-servers/yaml-reference' },
+            { text: 'Dynamic Responses & Faker', link: '/automation/mock-servers/dynamic-responses' },
+            { text: 'Storage & Git Sync', link: '/automation/mock-servers/git-sync' }
+          ]
+        },
+        {
+          text: 'Scripting',
           items: [
             { text: 'V8 Engine Architecture', link: '/automation/engine-architecture' },
             { text: 'Pre-Request Scripting', link: '/automation/pre-request' },
             { text: 'Post-Response Assertions', link: '/automation/post-response-tests' },
-            { text: 'Scripting API Reference', link: '/automation/api-reference' },
-            { text: 'MCP Server', link: '/automation/mcp-server' }
+            { text: 'Scripting API Reference', link: '/automation/api-reference' }
           ]
         }
       ],
@@ -282,7 +301,6 @@ export default defineConfig({
           items: [
             { text: 'Keyboard Shortcuts', link: '/settings/shortcuts' },
             { text: 'Settings & Proxy', link: '/settings/settings' },
-            { text: 'Encrypted Credentials', link: '/about/encrypted-credentials' },
             { text: 'Architecture Deep Dive', link: '/settings/architecture' }
           ]
         },
@@ -292,16 +310,14 @@ export default defineConfig({
             { text: 'Importing Specifications', link: '/settings/import-export/import' },
             { text: 'Exporting Workspaces', link: '/settings/import-export/export' }
           ]
-        }
-      ],
-      '/about/': [
+        },
         {
           text: 'About',
           items: [
-            { text: 'SBOM & Vulnerability Audits', link: '/about/sbom-vulnerabilities' },
-            { text: 'Zero Telemetry Guarantee', link: '/about/zero-telemetry' },
-            { text: 'Techstack', link: '/about/techstack' },
-            { text: 'Encrypted Credentials', link: '/about/encrypted-credentials' }
+            { text: 'SBOM & Vulnerability Audits', link: '/settings/about/sbom-vulnerabilities' },
+            { text: 'Zero Telemetry Guarantee', link: '/settings/about/zero-telemetry' },
+            { text: 'Techstack', link: '/settings/about/techstack' },
+            { text: 'Encrypted Credentials', link: '/settings/about/encrypted-credentials' }
           ]
         }
       ]

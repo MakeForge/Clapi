@@ -224,6 +224,13 @@ class HeadlessWorkspaceBackend(
         mockServerManager.updateEnvironmentProvider(
             MockEnvironmentProvider { envName -> buildMockEnvironmentContext(envName) }
         )
+        mockServerManager.updateBaseDirectoryProvider { rec ->
+            if (rec.storage.type == StorageType.GIT && rec.gitRemoteUrl.isNotBlank()) {
+                gitRepositoryManager.getMockServerDirectory(rec.gitRemoteUrl, rec.displayName)
+            } else {
+                baseDirectory
+            }
+        }
     }
 
     private suspend fun buildMockEnvironmentContext(envName: String?): MockEnvironmentContext {
@@ -4181,9 +4188,13 @@ class HeadlessWorkspaceBackend(
         return mockBridge.getMockSchema()
     }
 
-    override suspend fun listMockServers(runningOnly: Boolean, query: String?): List<MockServerSummaryDto> {
+    override suspend fun listMockServers(
+        runningOnly: Boolean,
+        query: String?,
+        protocol: String?,
+    ): List<MockServerSummaryDto> {
         ensureMocksInitialized()
-        return mockBridge.listMockServers(runningOnly = runningOnly, query = query)
+        return mockBridge.listMockServers(runningOnly = runningOnly, query = query, protocol = protocol)
     }
 
     override suspend fun getMockServer(idOrName: String): MockServerDetailDto {

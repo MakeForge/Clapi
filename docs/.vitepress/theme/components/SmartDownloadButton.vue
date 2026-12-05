@@ -4,6 +4,7 @@ import { withBase } from 'vitepress';
 import { useLatestRelease } from '../composables/useLatestRelease';
 
 type DetectedOs = 'windows' | 'macos' | 'linux' | 'other';
+type DetectedLinuxDistro = 'deb' | 'rpm' | 'unknown';
 
 const HOMEBREW_INSTALL_COMMAND = 'brew install --cask makeforge/tap/clapi';
 
@@ -19,6 +20,7 @@ interface DownloadOption {
 }
 
 const detectedOs = ref<DetectedOs>('other');
+const detectedLinuxDistro = ref<DetectedLinuxDistro>('unknown');
 const menuOpen = ref(false);
 const copiedOptionId = ref<string | null>(null);
 const rootRef = ref<HTMLElement | null>(null);
@@ -49,12 +51,22 @@ function detectClientOs(): DetectedOs {
   return 'other';
 }
 
+function detectLinuxDistro(): DetectedLinuxDistro {
+  if (typeof navigator === 'undefined') return 'unknown';
+  const ua = (navigator.userAgent || '').toLowerCase();
+  if (/fedora|rhel|red hat|centos|rocky|almalinux|opensuse|suse/.test(ua)) {
+    return 'rpm';
+  }
+  if (/ubuntu|debian|linuxmint|mint|pop!_os|elementary|zorin/.test(ua)) {
+    return 'deb';
+  }
+  return 'unknown';
+}
+
 const primaryConfig = computed(() => {
   const r = release.value;
   if (detectedOs.value === 'windows' && r.resolvedFromApi) {
     return {
-      shortLabel: 'Download',
-      fullLabel: 'Download for Windows',
       title: `Download ${r.windowsExe.name} (${r.tagName})`,
       href: r.windowsExe.url,
       opensMenu: false,
@@ -63,18 +75,14 @@ const primaryConfig = computed(() => {
   }
   if (detectedOs.value === 'macos') {
     return {
-      shortLabel: 'Download',
-      fullLabel: 'Install for macOS',
       title: 'Install via Homebrew (recommended) or download arm64 .dmg',
-      href: withBase('/guide/installation#macos-apple-silicon-arm64'),
+      href: withBase('/quickstart/installation#macos-apple-silicon-arm64'),
       opensMenu: true,
       isDirect: false,
     };
   }
   if (detectedOs.value === 'linux') {
     return {
-      shortLabel: 'Download',
-      fullLabel: 'Download for Linux',
       title: 'Choose Linux package (.deb, .rpm, or .jar)',
       href: r.releaseUrl,
       opensMenu: true,
@@ -82,8 +90,6 @@ const primaryConfig = computed(() => {
     };
   }
   return {
-    shortLabel: 'Download',
-    fullLabel: 'Download',
     title: 'Download the latest Clapi release from GitHub',
     href: r.releaseUrl,
     opensMenu: false,
@@ -94,6 +100,8 @@ const primaryConfig = computed(() => {
 const allOptions = computed<DownloadOption[]>(() => {
   const r = release.value;
   const direct = r.resolvedFromApi;
+  const isLinux = detectedOs.value === 'linux';
+  const distro = detectedLinuxDistro.value;
   const items: DownloadOption[] = [
     {
       id: 'windows',
@@ -102,13 +110,14 @@ const allOptions = computed<DownloadOption[]>(() => {
       detail: '.exe NSIS installer',
       href: direct ? r.windowsExe.url : r.releaseUrl,
       isDirect: direct,
+      recommended: detectedOs.value === 'windows',
     },
     {
       id: 'macos-brew',
       os: 'macos',
-      label: 'macOS — Homebrew (Recommended)',
+      label: 'macOS — Homebrew',
       detail: HOMEBREW_INSTALL_COMMAND,
-      href: withBase('/guide/installation#macos-apple-silicon-arm64'),
+      href: withBase('/quickstart/installation#macos-apple-silicon-arm64'),
       isDirect: false,
       copyCommand: HOMEBREW_INSTALL_COMMAND,
       recommended: detectedOs.value === 'macos',
@@ -128,6 +137,7 @@ const allOptions = computed<DownloadOption[]>(() => {
       detail: 'amd64 .deb',
       href: direct ? r.linuxDeb.url : r.releaseUrl,
       isDirect: direct,
+      recommended: isLinux && (distro === 'deb' || distro === 'unknown'),
     },
     {
       id: 'linux-rpm',
@@ -136,6 +146,7 @@ const allOptions = computed<DownloadOption[]>(() => {
       detail: 'x86_64 .rpm',
       href: direct ? r.linuxRpm.url : r.releaseUrl,
       isDirect: direct,
+      recommended: isLinux && (distro === 'rpm' || distro === 'unknown'),
     },
     {
       id: 'linux-jar',
@@ -209,6 +220,9 @@ function onDocumentKeydown(event: KeyboardEvent) {
 
 onMounted(() => {
   detectedOs.value = detectClientOs();
+  if (detectedOs.value === 'linux') {
+    detectedLinuxDistro.value = detectLinuxDistro();
+  }
   refresh();
   document.addEventListener('click', onDocumentClick);
   document.addEventListener('keydown', onDocumentKeydown);
@@ -242,8 +256,7 @@ onBeforeUnmount(() => {
             d="M12 15.575q-.2 0-.375-.062T11.3 15.3l-3.6-3.6q-.3-.3-.288-.7t.288-.7q.3-.3.713-.312t.712.287L11 12.15V5q0-.425.288-.712T12 4t.713.288T13 5v7.15l1.875-1.875q.3-.3.713-.288t.712.313q.275.3.288.7t-.288.7l-3.6 3.6q-.15.15-.325.213t-.375.062M6 20q-.825 0-1.412-.587T4 18v-2q0-.425.288-.712T5 15t.713.288T6 16v2h12v-2q0-.425.288-.712T19 15t.713.288T20 16v2q0 .825-.587 1.413T18 20z"
           />
         </svg>
-        <span class="smart-download-label-full">{{ primaryConfig.fullLabel }}</span>
-        <span class="smart-download-label-short">{{ primaryConfig.shortLabel }}</span>
+        <span class="smart-download-label">Download</span>
       </a>
       <button
         type="button"
@@ -290,8 +303,11 @@ onBeforeUnmount(() => {
       >
         <span class="smart-download-item-row">
           <span class="smart-download-item-label">{{ opt.label }}</span>
-          <span v-if="opt.copyCommand" class="smart-download-copy-badge" :class="{ copied: copiedOptionId === opt.id }">
-            {{ copiedOptionId === opt.id ? 'Copied!' : 'Copy' }}
+          <span class="smart-download-item-badges">
+            <span v-if="opt.recommended" class="smart-download-recommended-badge">Recommended</span>
+            <span v-if="opt.copyCommand" class="smart-download-copy-badge" :class="{ copied: copiedOptionId === opt.id }">
+              {{ copiedOptionId === opt.id ? 'Copied!' : 'Copy' }}
+            </span>
           </span>
         </span>
         <span class="smart-download-item-detail" :class="{ command: Boolean(opt.copyCommand) }">{{ opt.detail }}</span>
@@ -301,7 +317,7 @@ onBeforeUnmount(() => {
 
       <a
         class="smart-download-footer-link"
-        :href="withBase('/guide/installation')"
+        :href="withBase('/quickstart/installation')"
         role="menuitem"
         @click="closeMenu"
       >
@@ -387,24 +403,11 @@ onBeforeUnmount(() => {
   transform: rotate(180deg);
 }
 
-.smart-download-label-short {
-  display: none;
-}
-
-@media (max-width: 1180px) {
-  .smart-download-label-full {
-    display: none;
-  }
-  .smart-download-label-short {
-    display: inline;
-  }
-}
-
 .smart-download-menu {
   position: absolute;
   top: calc(100% + 8px);
   left: 0;
-  min-width: 296px;
+  min-width: 312px;
   padding: 8px;
   border-radius: 12px;
   border: 1px solid var(--vp-c-divider);
@@ -437,9 +440,11 @@ onBeforeUnmount(() => {
   flex-direction: column;
   gap: 2px;
   padding: 8px 10px;
+  margin-bottom: 2px;
   border-radius: 8px;
+  border: 1px solid transparent;
   text-decoration: none;
-  transition: background-color 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .smart-download-item:hover {
@@ -448,10 +453,15 @@ onBeforeUnmount(() => {
 
 .smart-download-item.recommended {
   background-color: var(--vp-c-brand-soft);
+  border-color: var(--vp-badge-info-border);
+}
+
+.smart-download-item.recommended .smart-download-item-label {
+  color: var(--vp-c-brand-1);
 }
 
 .smart-download-item.recommended:hover {
-  filter: brightness(0.97);
+  border-color: var(--vp-c-brand-1);
 }
 
 .smart-download-item-row {
@@ -459,6 +469,23 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+.smart-download-item-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.smart-download-recommended-badge {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 9999px;
+  font-size: 10px;
+  font-weight: 600;
+  background: var(--vp-c-brand-1);
+  color: var(--vp-button-brand-text);
 }
 
 .smart-download-item-label {

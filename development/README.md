@@ -10,7 +10,7 @@ You can import these sample fixtures from the repo:
 - Collection sample (OpenCollection v1.0.0): [qa-tests/fixtures/clapi-test-collection.json](../qa-tests/fixtures/clapi-test-collection.json)
 - Environment sample: [qa-tests/fixtures/clapi-test-environment.json](../qa-tests/fixtures/clapi-test-environment.json)
 
-The collection includes an **LLM (OpenAI-compatible)** folder, an **SSE** folder, and an **MCP (Model Context Protocol)** folder. Start the sample server, then send **LLM Chat Completions Stream (visible)** or an SSE item to watch events arrive, or open an MCP item and Connect. See the [MCP documentation](https://makeforge.github.io/Clapi/request-types/mcp/).
+The collection includes an **LLM (OpenAI-compatible)** folder, an **SSE** folder, and an **MCP (Model Context Protocol)** folder. Start the sample server, then send **LLM Chat Completions Stream (visible)** or an SSE item to watch events arrive, or open an MCP item and Connect. See the [MCP documentation](https://makeforge.github.io/Clapi/protocols/mcp/).
 
 ## Features
 
@@ -46,7 +46,7 @@ Clapi brings [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) se
 - Configure roots, sampling responses, and elicitation behavior in the Client tab.
 - Save MCP connections in Clapi collections and carry them through Clapi collection import and export.
 
-[Read the MCP guide →](https://makeforge.github.io/Clapi/request-types/mcp/)
+[Read the MCP guide →](https://makeforge.github.io/Clapi/protocols/mcp/)
 
 ### 🔐 External Secret Managers (KeePassXC & HashiCorp Vault)
 
@@ -144,7 +144,7 @@ Import **Postman Collection v2 / v2.1** and **Postman Environment** files direct
 - Disabled headers and variables are skipped on import
 - `pm.sendRequest` is **fully supported** — translated to `clapi.sendRequest()` automatically
 - `pm.execution.setNextRequest`, `pm.execution.skipRequest`, and `postman.setNextRequest` are translated to `clapi.execution.*`
-- See [Migrating to Clapi](https://makeforge.github.io/Clapi/guide/migrate-to-clapi) for the migration guide
+- See [Migrating to Clapi](https://makeforge.github.io/Clapi/quickstart/migrate-to-clapi) for the migration guide
 
 ### ⌨️ Keyboard Shortcuts
 

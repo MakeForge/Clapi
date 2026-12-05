@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.makeforge.clapi.core.model.mockserver.MockProtocol
 import io.github.makeforge.clapi.core.model.mockserver.MockServerLifecycleStatus
 import io.github.makeforge.clapi.core.model.mockserver.MockValidationIssue
 import io.github.makeforge.clapi.core.model.mockserver.MockValidationSeverity
@@ -147,10 +148,13 @@ fun MockServerEditor(
 
     // Initialize draft on first composition if empty
     LaunchedEffect(mockId, record?.id) {
-        if (record != null && tab.mockServerYamlDraft.isEmpty() && !tab.isDirty) {
-            tab.mockServerYamlDraft = record.rawYaml
-            tab.mockServerRevisionSynced = record.revision
-            tab.name = record.displayName
+        if (record != null) {
+            tab.mockServerProtocol = record.protocol
+            if (tab.mockServerYamlDraft.isEmpty() && !tab.isDirty) {
+                tab.mockServerYamlDraft = record.rawYaml
+                tab.mockServerRevisionSynced = record.revision
+                tab.name = record.displayName
+            }
         }
     }
 
@@ -158,6 +162,7 @@ fun MockServerEditor(
     var hasExternalConflict by remember(mockId) { mutableStateOf(false) }
     LaunchedEffect(record?.revision) {
         val rec = record ?: return@LaunchedEffect
+        tab.mockServerProtocol = rec.protocol
         if (rec.revision > tab.mockServerRevisionSynced) {
             if (!tab.isDirty) {
                 tab.mockServerYamlDraft = rec.rawYaml
@@ -177,6 +182,7 @@ fun MockServerEditor(
     // Live debounced validation (~250ms) for toolbar pill & diagnostics bar
     var liveIssues by remember(mockId) { mutableStateOf<List<MockValidationIssue>>(emptyList()) }
     var configuredHost by remember(mockId) { mutableStateOf(record?.document?.server?.host ?: "127.0.0.1") }
+    var detectedProtocol by remember(mockId) { mutableStateOf(record?.protocol ?: tab.mockServerProtocol) }
 
     LaunchedEffect(tab.mockServerYamlDraft) {
         delay(250L)
@@ -186,6 +192,10 @@ fun MockServerEditor(
         }
         liveIssues = parsed.issues
         parsed.document?.server?.host?.let { configuredHost = it }
+        parsed.document?.protocol?.let {
+            detectedProtocol = it
+            tab.mockServerProtocol = it
+        }
     }
 
     val errorIssues = remember(liveIssues) { liveIssues.filter { it.severity == MockValidationSeverity.ERROR } }
@@ -220,6 +230,8 @@ fun MockServerEditor(
             )
             withContext(Dispatchers.Main) {
                 tab.mockServerRevisionSynced = result.record.revision
+                tab.mockServerProtocol = result.record.protocol
+                detectedProtocol = result.record.protocol
                 tab.name = result.record.displayName
                 tab.isDirty = false
                 hasExternalConflict = false
@@ -265,16 +277,22 @@ fun MockServerEditor(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            val (protocolLabel, protocolColor) = when (detectedProtocol) {
+                MockProtocol.HTTP -> "HTTP MOCK" to ClapiColors.BadgeHttp
+                MockProtocol.GRAPHQL -> "GRAPHQL MOCK" to ClapiColors.MethodGraphQl
+                MockProtocol.GRPC -> "GRPC MOCK" to ClapiColors.BadgeGrpc
+            }
             Text(
-                text = "HTTP MOCK",
-                color = ClapiColors.BadgeHttp,
+                text = protocolLabel,
+                color = protocolColor,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = CodeFontFamily,
                 modifier = Modifier
                     .clip(RoundedCornerShape(4.dp))
-                    .background(ClapiColors.BadgeHttp.copy(alpha = 0.14f))
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                    .background(protocolColor.copy(alpha = 0.14f))
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                    .testTag("mock-editor-protocol-badge"),
             )
 
             Text(
@@ -440,15 +458,20 @@ fun MockServerEditor(
                 )
             }
 
-            // Docs button
+            // Protocol-specific Docs button
+            val (docsUrl, docsTooltip) = when (detectedProtocol) {
+                MockProtocol.HTTP -> DocsLinks.mockServersHttp to Strings.t("mock_yaml_reference_tooltip")
+                MockProtocol.GRAPHQL -> DocsLinks.mockServersGraphql to Strings.t("mock_graphql_docs_tooltip")
+                MockProtocol.GRPC -> DocsLinks.mockServersGrpc to Strings.t("mock_grpc_docs_tooltip")
+            }
             IconButtonWithTooltip(
-                onClick = { openUrlInBrowser(DocsLinks.mockServersYaml) },
-                tooltip = Strings.t("mock_yaml_reference_tooltip"),
+                onClick = { openUrlInBrowser(docsUrl) },
+                tooltip = docsTooltip,
                 modifier = Modifier.size(28.dp).testTag("mock-editor-docs-button"),
             ) {
                 Icon(
                     painter = painterResource(Res.drawable.ic_help_outline),
-                    contentDescription = Strings.t("mock_yaml_reference_tooltip"),
+                    contentDescription = docsTooltip,
                     tint = ClapiColors.OnSurfaceVariant,
                     modifier = Modifier.size(16.dp),
                 )

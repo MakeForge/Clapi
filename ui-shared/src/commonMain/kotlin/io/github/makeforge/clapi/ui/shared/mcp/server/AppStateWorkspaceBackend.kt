@@ -850,8 +850,12 @@ class AppStateWorkspaceBackend(
 
     override suspend fun getMockSchema(): MockSchemaResourceDto = mockBridge.getMockSchema()
 
-    override suspend fun listMockServers(runningOnly: Boolean, query: String?): List<MockServerSummaryDto> =
-        mockBridge.listMockServers(runningOnly = runningOnly, query = query)
+    override suspend fun listMockServers(
+        runningOnly: Boolean,
+        query: String?,
+        protocol: String?,
+    ): List<MockServerSummaryDto> =
+        mockBridge.listMockServers(runningOnly = runningOnly, query = query, protocol = protocol)
 
     override suspend fun getMockServer(idOrName: String): MockServerDetailDto =
         mockBridge.getMockServer(idOrName)

@@ -50,10 +50,12 @@ data class MockTrafficEntry(
     val id: String,
     val mockId: String,
     val timestampEpochMs: Long,
+    val protocol: MockProtocol = MockProtocol.HTTP,
     val clientAddress: String = "127.0.0.1",
     val method: String,
     val path: String,
     val queryString: String = "",
+    val operationLabel: String? = null,
     val requestHeaders: List<MockHeader> = emptyList(),
     val requestBodyPreview: String = "",
     val requestBodyTruncated: Boolean = false,
@@ -61,7 +63,9 @@ data class MockTrafficEntry(
     val matchedRouteId: String? = null,
     val matchedRoutePattern: String? = null,
     val responseStatus: Int,
+    val responseStatusLabel: String? = null,
     val responseHeaders: List<MockHeader> = emptyList(),
+    val responseTrailers: List<MockHeader> = emptyList(),
     val responseBodyPreview: String = "",
     val responseBodyTruncated: Boolean = false,
     val durationMs: Long = 0L,
@@ -80,6 +84,23 @@ data class StoredMockServerRecord(
 ) {
     val displayName: String
         get() = document?.info?.name?.takeIf { it.isNotBlank() } ?: "Mock Server"
+
+    val protocol: MockProtocol
+        get() = document?.protocol ?: MockProtocol.HTTP
+
+    val totalRuleCount: Int
+        get() = when (protocol) {
+            MockProtocol.HTTP -> document?.routes?.size ?: 0
+            MockProtocol.GRAPHQL -> document?.graphql?.operations?.size ?: 0
+            MockProtocol.GRPC -> document?.grpc?.methods?.size ?: 0
+        }
+
+    val activeRuleCount: Int
+        get() = when (protocol) {
+            MockProtocol.HTTP -> document?.routes?.count { it.enabled } ?: 0
+            MockProtocol.GRAPHQL -> document?.graphql?.operations?.count { it.enabled } ?: 0
+            MockProtocol.GRPC -> document?.grpc?.methods?.count { it.enabled } ?: 0
+        }
 
     val gitRemoteUrl: String
         get() = storage.git?.remoteUrl.orEmpty()

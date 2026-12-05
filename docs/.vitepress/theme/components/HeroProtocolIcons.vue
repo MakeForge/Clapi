@@ -10,13 +10,13 @@ interface ProtocolIcon {
 }
 
 const protocols: ProtocolIcon[] = [
-  { name: 'HTTP / REST', src: '/icons/request-types/http.svg', href: '/request-types/http/', monochrome: true },
-  { name: 'GraphQL', src: '/icons/request-types/graphql.svg', href: '/request-types/graphql/' },
-  { name: 'WebSocket', src: '/icons/request-types/websocket.svg', href: '/request-types/websocket/', monochrome: true },
-  { name: 'gRPC', src: '/icons/request-types/grpc.svg', href: '/request-types/grpc/', wide: true },
-  { name: 'RabbitMQ (AMQP)', src: '/icons/request-types/rabbitmq.svg', href: '/request-types/rabbitmq/' },
-  { name: 'Model Context Protocol (MCP)', src: '/icons/request-types/mcp-server.svg', href: '/request-types/mcp/', monochrome: true },
-  { name: 'Server-Sent Events (SSE)', src: '/icons/request-types/sse.svg', href: '/request-types/realtime/', monochrome: true },
+  { name: 'HTTP / REST', src: '/icons/request-types/http.svg', href: '/protocols/http/', monochrome: true },
+  { name: 'GraphQL', src: '/icons/request-types/graphql.svg', href: '/protocols/graphql/' },
+  { name: 'WebSocket', src: '/icons/request-types/websocket.svg', href: '/protocols/websocket/', monochrome: true },
+  { name: 'gRPC', src: '/icons/request-types/grpc.svg', href: '/protocols/grpc/', wide: true },
+  { name: 'RabbitMQ (AMQP)', src: '/icons/request-types/rabbitmq.svg', href: '/protocols/rabbitmq/' },
+  { name: 'Model Context Protocol (MCP)', src: '/icons/request-types/mcp-server.svg', href: '/protocols/mcp/', monochrome: true },
+  { name: 'Server-Sent Events (SSE)', src: '/icons/request-types/sse.svg', href: '/protocols/realtime/', monochrome: true },
 ];
 </script>
 

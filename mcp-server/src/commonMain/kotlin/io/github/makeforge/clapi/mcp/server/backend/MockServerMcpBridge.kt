@@ -4,6 +4,7 @@ import io.github.makeforge.clapi.core.model.mockserver.CLAPI_MOCK_SCHEMA_VERSION
 import io.github.makeforge.clapi.core.model.mockserver.HttpMockResponse
 import io.github.makeforge.clapi.core.model.mockserver.HttpMockRoute
 import io.github.makeforge.clapi.core.model.mockserver.MockHeader
+import io.github.makeforge.clapi.core.model.mockserver.MockProtocol
 import io.github.makeforge.clapi.core.model.mockserver.MockServerRuntimeState
 import io.github.makeforge.clapi.core.model.mockserver.MockTrafficEntry
 import io.github.makeforge.clapi.core.model.mockserver.MockValidationIssue
@@ -27,27 +28,43 @@ class MockServerMcpBridge(
         val rawSchema = manager.validator.loadRawSchemaJson()
         val d = "$"
         val templateSummary = """
-            Template expressions use {{...}} in response body, headers, and statusText:
-            - Request introspection: {{req.method}}, {{req.path}}, {{req.params.<name>}}, {{req.query.<name>}}, {{req.headers.<name>}}, {{req.body}}, {{req.body.<json.path>}}
-            - Default fallback filter: {{req.query.role | default: 'member'}} or {{req.query.limit | default: 10}}
+            Template expressions use {{...}} in response body/data/errors, headers, trailers, and status messages:
+            - HTTP introspection: {{req.method}}, {{req.path}}, {{req.params.<name>}}, {{req.query.<name>}}, {{req.headers.<name>}}, {{req.body}}, {{req.body.<json.path>}}
+            - GraphQL introspection: {{req.operationName}}, {{req.operationType}}, {{req.query}}, {{req.variables.<json.path>}}, {{req.headers.<name>}}
+            - gRPC introspection: {{req.service}}, {{req.method}}, {{req.body}}, {{req.body.<json.path>}}, {{req.metadata.<key>}}
+            - Default fallback filter: {{req.query.role | default: 'member'}} or {{req.variables.id | default: '1'}} or {{req.body.user_id | default: '1'}}
             - Precedence: req.* > mock variables > bound environment non-secret variables > user dynamic variables > built-in dynamic & Faker tokens
             - Built-in & Faker tokens: {{${d}guid}}, {{${d}timestamp}}, {{${d}isoTimestamp}}, {{${d}randomInt}}, {{${d}randomInt(min, max)}}, {{${d}randomBoolean}}, {{${d}randomFirstName}}, {{${d}randomLastName}}, {{${d}randomFullName}}, {{${d}randomEmail}}, {{${d}randomUserName}}, {{${d}randomPrice}}, {{${d}randomRecentDate}}, {{${d}randomDatePast}}, {{${d}randomDateFuture}}, {{${d}randomCity}}, {{${d}randomCountry}}, {{${d}randomCompanyName}}, {{${d}randomJobTitle}}, {{${d}randomPhoneNumber}}, {{${d}randomColor}}, {{${d}randomHexColor}}, {{${d}randomUrl}}, {{${d}randomIP}}, {{${d}randomLoremWord}}, {{${d}randomLoremSentence}}
-            - Secret isolation: secret: true environment variables and external vault secrets are NEVER resolved inside mock responses.
-            - Route path matching: static > :param / {param} > trailing * wildcard > declaration order.
+            - Secret isolation: secret: true environment variables and external vault secrets are NEVER resolved inside mock responses or metadata.
+            - Protocols: protocol: http (routes[]), protocol: graphql (graphql.endpoint, optional graphql.schema SDL, graphql.operations[]), protocol: grpc (grpc.protoFiles[] and/or grpc.inlineProtos[], grpc.reflectionEnabled, grpc.methods[]).
         """.trimIndent()
+        val httpExample = MockServerSerializer.starterYaml("Example HTTP Mock", port = 0, protocol = MockProtocol.HTTP)
+        val graphqlExample = MockServerSerializer.starterYaml("Example GraphQL Mock", port = 0, protocol = MockProtocol.GRAPHQL)
+        val grpcExample = MockServerSerializer.starterYaml("Example gRPC Mock", port = 0, protocol = MockProtocol.GRPC)
         return MockSchemaResourceDto(
             schemaVersion = CLAPI_MOCK_SCHEMA_VERSION,
             jsonSchema = rawSchema,
             templateSyntax = templateSummary,
-            exampleYaml = MockServerSerializer.starterYaml("Example HTTP Mock", port = 0),
+            exampleYaml = httpExample,
+            examples = mapOf(
+                "http" to httpExample,
+                "graphql" to graphqlExample,
+                "grpc" to grpcExample,
+            ),
         )
     }
 
-    fun listMockServers(runningOnly: Boolean = false, query: String? = null): List<MockServerSummaryDto> {
+    fun listMockServers(
+        runningOnly: Boolean = false,
+        query: String? = null,
+        protocol: String? = null,
+    ): List<MockServerSummaryDto> {
         val q = query?.trim().orEmpty()
+        val protoFilter = protocol?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
         return manager.records.value.mapNotNull { rec ->
             val rt = manager.getRuntimeState(rec.id)
             if (runningOnly && !rt.isRunning) return@mapNotNull null
+            if (protoFilter != null && !rec.protocol.value.equals(protoFilter, ignoreCase = true)) return@mapNotNull null
             if (q.isNotEmpty()) {
                 val matchesName = rec.displayName.contains(q, ignoreCase = true)
                 val matchesDesc = rec.document?.info?.description?.contains(q, ignoreCase = true) == true
@@ -70,7 +87,12 @@ class MockServerMcpBridge(
     }
 
     suspend fun upsertMockServer(input: UpsertMockServerInput): UpsertMockServerResultDto {
-        val parsed = manager.validateYaml(input.yaml)
+        val parsed = if (input.validateOnly) {
+            val baseDir = input.mockId?.let { manager.findRecord(it) }?.let { manager.baseDirectoryProvider(it) }
+            manager.validateYamlDeep(input.yaml, baseDir = baseDir)
+        } else {
+            manager.validateYaml(input.yaml)
+        }
         if (input.validateOnly) {
             return UpsertMockServerResultDto(
                 valid = parsed.isValid,
@@ -114,31 +136,54 @@ class MockServerMcpBridge(
     suspend fun patchMockRoute(input: PatchMockRouteInput): UpsertMockServerResultDto {
         val rec = manager.findRecord(input.mockId)
             ?: throw NodeNotFoundException(input.mockId, "mock server")
-        val routeModel = input.route?.let { p ->
-            HttpMockRoute(
-                id = p.id,
-                name = p.name,
-                enabled = p.enabled,
-                method = p.method,
-                path = p.path,
-                delayMs = p.delayMs,
-                response = HttpMockResponse(
-                    status = p.response.status,
-                    statusText = p.response.statusText,
-                    mimeType = p.response.mimeType,
-                    headers = p.response.headers.map { MockHeader(it.name, it.value, it.disabled) },
-                    body = p.response.body,
-                ),
-            )
+        val res = when {
+            input.graphqlOperation != null || rec.protocol == MockProtocol.GRAPHQL -> {
+                manager.patchGraphQlOperation(
+                    idOrName = rec.id,
+                    action = input.action,
+                    operationId = input.routeId,
+                    operation = input.graphqlOperation,
+                    operationName = input.operationName,
+                )
+            }
+            input.grpcMethod != null || rec.protocol == MockProtocol.GRPC -> {
+                manager.patchGrpcMethod(
+                    idOrName = rec.id,
+                    action = input.action,
+                    methodId = input.routeId,
+                    grpcMethod = input.grpcMethod,
+                    service = input.service,
+                    method = input.method,
+                )
+            }
+            else -> {
+                val routeModel = input.route?.let { p ->
+                    HttpMockRoute(
+                        id = p.id,
+                        name = p.name,
+                        enabled = p.enabled,
+                        method = p.method,
+                        path = p.path,
+                        delayMs = p.delayMs,
+                        response = HttpMockResponse(
+                            status = p.response.status,
+                            statusText = p.response.statusText,
+                            mimeType = p.response.mimeType,
+                            headers = p.response.headers.map { MockHeader(it.name, it.value, it.disabled) },
+                            body = p.response.body,
+                        ),
+                    )
+                }
+                manager.patchRoute(
+                    idOrName = rec.id,
+                    action = input.action,
+                    routeId = input.routeId,
+                    route = routeModel,
+                    method = input.method,
+                    path = input.path,
+                )
+            }
         }
-        val res = manager.patchRoute(
-            idOrName = rec.id,
-            action = input.action,
-            routeId = input.routeId,
-            route = routeModel,
-            method = input.method,
-            path = input.path,
-        )
         if (res.valid) {
             onAfterMutation?.invoke(res.record)
         }
@@ -235,8 +280,8 @@ class MockServerMcpBridge(
             boundHost = rt.boundHost,
             boundPort = rt.boundPort,
             endpointUrl = rt.endpointUrl,
-            routeCount = document?.routes?.size ?: 0,
-            enabledRouteCount = document?.routes?.count { it.enabled } ?: 0,
+            routeCount = totalRuleCount,
+            enabledRouteCount = activeRuleCount,
             storageType = storage.type.name.lowercase(),
             lastError = rt.lastError,
             hasUnappliedInvalidEdits = rt.hasUnappliedInvalidEdits,
@@ -264,10 +309,12 @@ class MockServerMcpBridge(
         return SanitizedMockTrafficEntryDto(
             id = id,
             timestampEpochMs = timestampEpochMs,
+            protocol = protocol.value,
             clientAddress = clientAddress,
             method = method,
             path = path,
             queryString = SecretSanitizer.scrubText(queryString, knownSecrets),
+            operationLabel = operationLabel,
             requestHeaders = requestHeaders.map { h ->
                 SecretSanitizer.sanitizeHeader(
                     key = h.name,
@@ -282,11 +329,20 @@ class MockServerMcpBridge(
             matchedRouteId = matchedRouteId,
             matchedRoutePattern = matchedRoutePattern,
             responseStatus = responseStatus,
+            responseStatusLabel = responseStatusLabel ?: responseStatus.toString(),
             responseHeaders = responseHeaders.map { h ->
                 SecretSanitizer.sanitizeHeader(
                     key = h.name,
                     value = h.value,
                     enabled = !h.disabled,
+                    knownSecrets = knownSecrets,
+                )
+            },
+            responseTrailers = responseTrailers.map { t ->
+                SecretSanitizer.sanitizeHeader(
+                    key = t.name,
+                    value = t.value,
+                    enabled = !t.disabled,
                     knownSecrets = knownSecrets,
                 )
             },

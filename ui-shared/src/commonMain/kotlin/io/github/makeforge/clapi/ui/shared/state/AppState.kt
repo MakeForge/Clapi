@@ -284,12 +284,19 @@ class AppState(openDefaultTab: Boolean = true) {
     private var disposalJob: Job? = null
     val embeddedMcpServerController: EmbeddedMcpServerController by lazy { EmbeddedMcpServerController(this) }
 
-    // ── Local HTTP Mock Servers ──
+    // ── Local Multi-Protocol Mock Servers (HTTP, GraphQL, gRPC) ──
     private var _mockServerManager: MockServerManager? = null
     val mockServerManager: MockServerManager
         get() = _mockServerManager ?: MockServerManager(
             repository = WorkspaceRepository.delegatingMockServerRepository,
             environmentProvider = MockEnvironmentProvider { envName -> resolveMockEnvironmentContext(envName) },
+            baseDirectoryProvider = { rec ->
+                if (rec.storage.type == StorageType.GIT && rec.gitRemoteUrl.isNotBlank()) {
+                    gitRepositoryManager.getMockServerDirectory(rec.gitRemoteUrl, rec.displayName)
+                } else {
+                    WorkspaceRepository.localBaseDirectory()
+                }
+            },
         ).also { _mockServerManager = it }
 
     /**
@@ -393,6 +400,7 @@ class AppState(openDefaultTab: Boolean = true) {
             name = record.displayName,
         ).apply {
             mockServerId = record.id
+            mockServerProtocol = record.protocol
             mockServerYamlDraft = record.rawYaml
             mockServerRevisionSynced = record.revision
         }

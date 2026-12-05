@@ -176,8 +176,8 @@ description: "Executable task list for Local GraphQL and gRPC Mock Servers (037-
 
 **Purpose**: End-to-end regression verification, packaged runtime smoke check, and changelog update.
 
-- [ ] T043 Run full multi-module automated verification suite (`rtk gradlew :core-model:allTests :core-network:allTests :core-storage:allTests :editor-core:desktopTest :editor-ui:desktopTest :mock-server:allTests :mcp-server:allTests :ui-shared:desktopTest :ui-desktop:desktopTest` plus `MockServerGitSyncIntegrationTest`) confirming zero regressions across HTTP, GraphQL, and gRPC
-- [ ] T044 Run packaged desktop release runtime verification (`rtk gradlew :ui-desktop:verifyPackagedRuntime`) confirming GraphQL and gRPC mock engines introduce no startup regressions
+- [X] T043 Run full multi-module automated verification suite (`rtk gradlew :core-model:allTests :core-network:allTests :core-storage:allTests :editor-core:desktopTest :editor-ui:desktopTest :mock-server:allTests :mcp-server:allTests :ui-shared:desktopTest :ui-desktop:desktopTest` plus `MockServerGitSyncIntegrationTest`) confirming zero regressions across HTTP, GraphQL, and gRPC
+- [X] T044 Run packaged desktop release runtime verification (`rtk gradlew :ui-desktop:verifyPackagedRuntime`) confirming GraphQL and gRPC mock engines introduce no startup regressions
 - [X] T045 Update `CHANGELOG.md` under `## [1.1.0] - TBD` → `### New Features` (and verify `appVersion=1.1.0` in `gradle.properties` matches per the Changelog & Versioning Policy in `AGENTS.md`)
 
 ---

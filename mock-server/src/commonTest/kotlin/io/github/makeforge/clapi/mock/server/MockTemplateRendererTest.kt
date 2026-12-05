@@ -153,4 +153,59 @@ class MockTemplateRendererTest {
             client.close()
         }
     }
+
+    @Test
+    fun rendersGraphQlAndGrpcRequestContextTokensWithSecretBlocking() = runTest {
+        val renderer = MockTemplateRenderer(
+            environmentProvider = MockEnvironmentProvider {
+                MockEnvironmentContext(
+                    nonSecretVariables = mapOf("envName" to "staging"),
+                    blockedSecretNames = setOf("jwtSecret"),
+                )
+            }
+        )
+        val doc = io.github.makeforge.clapi.core.model.mockserver.MockServerDocument(
+            info = io.github.makeforge.clapi.core.model.mockserver.MockServerInfo(name = "Multi"),
+            variables = listOf(io.github.makeforge.clapi.core.model.mockserver.MockVariable("mockTag", "v1")),
+        )
+
+        val gqlIncoming = MockIncomingRequest(
+            method = "POST",
+            path = "/graphql",
+            headers = mapOf("X-Client" to "web"),
+            graphqlOperationName = "GetOrder",
+            graphqlOperationType = "query",
+            graphqlQuery = "query GetOrder { order { id } }",
+            graphqlVariablesJson = """{"order":{"id":"ord-9"},"flags":{"vip":true}}""",
+        )
+        val gqlWarnings = mutableListOf<String>()
+        val gqlOut = renderer.renderTemplate(
+            document = doc,
+            template = "{{req.operationType}}:{{req.operationName}}:{{req.variables.order.id}}:{{req.variables.missing | default: 'none'}}:{{envName}}:{{jwtSecret | default: 'BLOCKED'}}",
+            routeName = "GetOrder",
+            incoming = gqlIncoming,
+            warnings = gqlWarnings,
+        )
+        assertEquals("query:GetOrder:ord-9:none:staging:BLOCKED", gqlOut)
+        assertTrue(gqlWarnings.any { it.contains("jwtSecret") })
+
+        val grpcIncoming = MockIncomingRequest(
+            method = "GetUser",
+            path = "/users.UserService/GetUser",
+            body = """{"user_id":"u-5","profile":{"age":30}}""",
+            grpcService = "users.UserService",
+            grpcMethod = "GetUser",
+            grpcMetadata = mapOf("x-tenant" to "acme"),
+        )
+        val grpcWarnings = mutableListOf<String>()
+        val grpcOut = renderer.renderTemplate(
+            document = doc,
+            template = "{{req.service}}/{{req.method}}:{{req.body.user_id}}:{{req.body.profile.age}}:{{req.metadata.x-tenant}}:{{_secret.vaultKey | default: 'NO_VAULT'}}:{{mockTag}}",
+            routeName = "GetUser",
+            incoming = grpcIncoming,
+            warnings = grpcWarnings,
+        )
+        assertEquals("users.UserService/GetUser:u-5:30:acme:NO_VAULT:v1", grpcOut)
+        assertTrue(grpcWarnings.any { it.contains("_secret.vaultKey") })
+    }
 }

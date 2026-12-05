@@ -19,6 +19,13 @@ kotlin {
             implementation(libs.kotlin.logging)
             implementation(libs.ktor.server.core)
             implementation(libs.ktor.server.netty)
+            implementation(libs.grpc.netty.shaded)
+            implementation(libs.grpc.protobuf)
+            implementation(libs.grpc.stub)
+            implementation(libs.protobuf.java)
+            implementation(libs.protobuf.java.util)
+            implementation(libs.protoc.jar)
+            implementation(libs.coroutines.guava)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)

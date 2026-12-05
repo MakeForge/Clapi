@@ -67,46 +67,58 @@ object DocsLinks {
 
     /** HTTP Requests documentation page. */
     val http: String
-        get() = url("/request-types/http/")
+        get() = url("/protocols/http/")
 
     /** GraphQL Requests documentation page. */
     val graphql: String
-        get() = url("/request-types/graphql/")
+        get() = url("/protocols/graphql/")
 
     /** gRPC Requests documentation page. */
     val grpc: String
-        get() = url("/request-types/grpc/")
+        get() = url("/protocols/grpc/")
 
     /** WebSocket Requests documentation page. */
     val websocket: String
-        get() = url("/request-types/websocket/")
+        get() = url("/protocols/websocket/")
 
     val rabbitmq: String
-        get() = url("/request-types/rabbitmq/")
+        get() = url("/protocols/rabbitmq/")
 
     /** MCP (Model Context Protocol) client documentation page. */
     val mcp: String
-        get() = url("/request-types/mcp/")
+        get() = url("/protocols/mcp/")
 
     /** Embedded & CLI MCP Server documentation page. */
     val mcpServer: String
-        get() = url("/automation/mcp-server")
+        get() = url("/automation/mcp-server/")
 
-    /** Local HTTP Mock Servers overview documentation page. */
+    /** Local Mock Servers overview documentation page. */
     val mockServers: String
-        get() = url("/mock-servers/")
+        get() = url("/automation/mock-servers/")
+
+    /** HTTP Mock Server documentation page. */
+    val mockServersHttp: String
+        get() = url("/automation/mock-servers/http")
 
     /** Mock Servers YAML Schema Reference documentation page. */
     val mockServersYaml: String
-        get() = url("/mock-servers/yaml-reference")
+        get() = url("/automation/mock-servers/yaml-reference")
+
+    /** GraphQL Mock Server documentation page. */
+    val mockServersGraphql: String
+        get() = url("/automation/mock-servers/graphql")
+
+    /** gRPC Mock Server documentation page. */
+    val mockServersGrpc: String
+        get() = url("/automation/mock-servers/grpc")
 
     /** Mock Servers MCP Automation documentation page. */
     val mockServersMcp: String
-        get() = url("/mock-servers/mcp-automation")
+        get() = url("/automation/mcp-server/tools")
 
     /** Realtime Streaming documentation page. */
     val realtime: String
-        get() = url("/request-types/realtime/")
+        get() = url("/protocols/realtime/")
 
     /** Scripting Engine Architecture documentation page. */
     val scriptingArchitecture: String
@@ -146,17 +158,17 @@ object DocsLinks {
 
     /** Zero-Telemetry documentation page. */
     val zeroTelemetry: String
-        get() = url("/about/zero-telemetry")
+        get() = url("/settings/about/zero-telemetry")
 
     /** Encrypted Credentials (KSafe) documentation page. */
     val ksafeEncryption: String
-        get() = url("/about/encrypted-credentials")
+        get() = url("/settings/about/encrypted-credentials")
 
     /** Techstack documentation page. */
     val techstack: String
-        get() = url("/about/techstack")
+        get() = url("/settings/about/techstack")
 
     /** SBOM & Vulnerabilities documentation page. */
     val sbomVulnerabilities: String
-        get() = url("/about/sbom-vulnerabilities")
+        get() = url("/settings/about/sbom-vulnerabilities")
 }

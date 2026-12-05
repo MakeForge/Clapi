@@ -616,7 +616,7 @@
   "mock_keep_draft": "Keep Draft",
   "mock_non_loopback_warning": "Warning: Bound to non-loopback host ({host}). Other devices on your network may reach this mock server.",
   "mock_traffic_title": "Live Traffic",
-  "mock_traffic_empty": "No requests recorded yet. Start the server and send HTTP requests to see live traffic.",
+  "mock_traffic_empty": "No requests recorded yet. Start the server and send HTTP, GraphQL, or gRPC requests to see live traffic.",
   "mock_traffic_unmatched_only": "Unmatched only",
   "mock_traffic_unmatched": "Unmatched",
   "mock_traffic_matched": "Matched",
@@ -624,6 +624,8 @@
   "mock_traffic_request": "Request",
   "mock_traffic_response": "Response",
   "mock_traffic_headers": "Headers",
+  "mock_traffic_metadata": "Metadata",
+  "mock_traffic_trailers": "Trailers",
   "mock_traffic_body": "Body",
   "mock_traffic_truncated": "Body preview truncated",
   "mock_storage_title": "Mock Server Storage",
@@ -634,5 +636,10 @@
   "mock_delete_title": "Delete mock server?",
   "mock_delete_message": "Delete \"{name}\"? If running, it will be stopped immediately.",
   "mock_docs_tooltip": "Open Mock Servers Documentation",
-  "mock_yaml_reference_tooltip": "Open Mock YAML Schema Reference"
+  "mock_yaml_reference_tooltip": "Open Mock YAML Schema Reference",
+  "mock_graphql_docs_tooltip": "Open GraphQL Mock Server Documentation",
+  "mock_grpc_docs_tooltip": "Open gRPC Mock Server Documentation",
+  "mock_new_http": "HTTP Mock Server",
+  "mock_new_graphql": "GraphQL Mock Server",
+  "mock_new_grpc": "gRPC Mock Server"
 }

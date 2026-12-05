@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.makeforge.clapi.core.model.mockserver.MockProtocol
 import io.github.makeforge.clapi.core.model.mockserver.MockServerLifecycleStatus
 import io.github.makeforge.clapi.core.model.mockserver.MockServerRuntimeState
 import io.github.makeforge.clapi.core.model.mockserver.StoredMockServerRecord
@@ -84,20 +85,21 @@ internal fun LazyListScope.sidebarMockServersSection(
         }
     }
 
-    val createNewMockServer: () -> Unit = {
+    val createNewMockServer: (MockProtocol) -> Unit = { protocol ->
         scope.launch(ioDispatcher) {
-            val created = state.mockServerManager.createFromStarter()
+            val created = state.mockServerManager.createFromStarter(protocol = protocol)
             withContext(Dispatchers.Main) {
                 state.mockServersExpanded = true
                 state.settings.mockServersExpanded = true
                 state.openMockServerTab(created.id)
-                state.log("Created mock server: ${created.displayName}", LogLevel.SUCCESS)
+                state.log("Created ${protocol.name.lowercase()} mock server: ${created.displayName}", LogLevel.SUCCESS)
                 persistWorkspaceAsync()
             }
         }
     }
 
     item(key = "mock_servers_header") {
+        var showCreateMenu by remember { mutableStateOf(false) }
         SectionHeader(
             icon = painterResource(Res.drawable.ic_hub),
             title = Strings.mockServers,
@@ -120,17 +122,73 @@ internal fun LazyListScope.sidebarMockServersSection(
                             modifier = Modifier.size(14.dp),
                         )
                     }
-                    IconButtonWithTooltip(
-                        onClick = createNewMockServer,
-                        tooltip = Strings.mockNewServer,
-                        modifier = Modifier.size(24.dp).testTag("sidebar-new-mock-server-button"),
-                    ) {
-                        Icon(
-                            painter = painterResource(Res.drawable.ic_add),
-                            contentDescription = Strings.mockNewServer,
-                            tint = ClapiColors.OnSurfaceDim,
-                            modifier = Modifier.size(16.dp),
-                        )
+                    Box {
+                        IconButtonWithTooltip(
+                            onClick = { showCreateMenu = true },
+                            tooltip = Strings.mockNewServer,
+                            modifier = Modifier.size(24.dp).testTag("sidebar-new-mock-server-button"),
+                        ) {
+                            Icon(
+                                painter = painterResource(Res.drawable.ic_add),
+                                contentDescription = Strings.mockNewServer,
+                                tint = ClapiColors.OnSurfaceDim,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showCreateMenu,
+                            onDismissRequest = { showCreateMenu = false },
+                            modifier = Modifier.testTag("sidebar-new-mock-protocol-menu"),
+                        ) {
+                            DenseDropdownMenuItem(
+                                text = {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        MockProtocolBadge(protocol = MockProtocol.HTTP)
+                                        Text(Strings.t("mock_new_http"))
+                                    }
+                                },
+                                onClick = {
+                                    showCreateMenu = false
+                                    createNewMockServer(MockProtocol.HTTP)
+                                },
+                                modifier = Modifier.testTag("sidebar-new-mock-http"),
+                            )
+                            DenseDropdownMenuItem(
+                                text = {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        MockProtocolBadge(protocol = MockProtocol.GRAPHQL)
+                                        Text(Strings.t("mock_new_graphql"))
+                                    }
+                                },
+                                onClick = {
+                                    showCreateMenu = false
+                                    createNewMockServer(MockProtocol.GRAPHQL)
+                                },
+                                modifier = Modifier.testTag("sidebar-new-mock-graphql"),
+                            )
+                            DenseDropdownMenuItem(
+                                text = {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        MockProtocolBadge(protocol = MockProtocol.GRPC)
+                                        Text(Strings.t("mock_new_grpc"))
+                                    }
+                                },
+                                onClick = {
+                                    showCreateMenu = false
+                                    createNewMockServer(MockProtocol.GRPC)
+                                },
+                                modifier = Modifier.testTag("sidebar-new-mock-grpc"),
+                            )
+                        }
                     }
                 }
             },
@@ -140,6 +198,7 @@ internal fun LazyListScope.sidebarMockServersSection(
     if (state.mockServersExpanded) {
         if (visibleRecords.isEmpty()) {
             item(key = "mock_servers_empty") {
+                var showEmptyCreateMenu by remember { mutableStateOf(false) }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -154,18 +213,70 @@ internal fun LazyListScope.sidebarMockServersSection(
                         modifier = Modifier.weight(1f),
                     )
                     if (searchQuery.isBlank()) {
-                        Text(
-                            text = Strings.t("mock_create_first"),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = ClapiColors.Primary,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(ClapiColors.Primary.copy(alpha = 0.10f))
-                                .pointerHoverIcon(PointerIcon.Hand)
-                                .clickable(onClick = createNewMockServer)
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                                .testTag("sidebar-create-first-mock-button"),
-                        )
+                        Box {
+                            Text(
+                                text = Strings.t("mock_create_first"),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = ClapiColors.Primary,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(ClapiColors.Primary.copy(alpha = 0.10f))
+                                    .pointerHoverIcon(PointerIcon.Hand)
+                                    .clickable { showEmptyCreateMenu = true }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                                    .testTag("sidebar-create-first-mock-button"),
+                            )
+                            DropdownMenu(
+                                expanded = showEmptyCreateMenu,
+                                onDismissRequest = { showEmptyCreateMenu = false },
+                            ) {
+                                DenseDropdownMenuItem(
+                                    text = {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            MockProtocolBadge(protocol = MockProtocol.HTTP)
+                                            Text(Strings.t("mock_new_http"))
+                                        }
+                                    },
+                                    onClick = {
+                                        showEmptyCreateMenu = false
+                                        createNewMockServer(MockProtocol.HTTP)
+                                    },
+                                )
+                                DenseDropdownMenuItem(
+                                    text = {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            MockProtocolBadge(protocol = MockProtocol.GRAPHQL)
+                                            Text(Strings.t("mock_new_graphql"))
+                                        }
+                                    },
+                                    onClick = {
+                                        showEmptyCreateMenu = false
+                                        createNewMockServer(MockProtocol.GRAPHQL)
+                                    },
+                                )
+                                DenseDropdownMenuItem(
+                                    text = {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            MockProtocolBadge(protocol = MockProtocol.GRPC)
+                                            Text(Strings.t("mock_new_grpc"))
+                                        }
+                                    },
+                                    onClick = {
+                                        showEmptyCreateMenu = false
+                                        createNewMockServer(MockProtocol.GRPC)
+                                    },
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -289,16 +400,9 @@ private fun MockServerSidebarRow(
                     .testTag("mock-server-status-dot-${record.id}"),
             )
 
-            Text(
-                text = "HTTP",
-                color = ClapiColors.BadgeHttp,
-                fontSize = 9.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = CodeFontFamily,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(ClapiColors.BadgeHttp.copy(alpha = 0.14f))
-                    .padding(horizontal = 4.dp, vertical = 1.dp),
+            MockProtocolBadge(
+                protocol = record.protocol,
+                modifier = Modifier.testTag("mock-server-protocol-badge-${record.id}"),
             )
 
             Text(
@@ -384,4 +488,27 @@ private fun MockServerSidebarRow(
             )
         }
     }
+}
+
+@Composable
+private fun MockProtocolBadge(
+    protocol: MockProtocol,
+    modifier: Modifier = Modifier,
+) {
+    val (label, color) = when (protocol) {
+        MockProtocol.HTTP -> "HTTP" to ClapiColors.BadgeHttp
+        MockProtocol.GRAPHQL -> "GQL" to ClapiColors.MethodGraphQl
+        MockProtocol.GRPC -> "gRPC" to ClapiColors.BadgeGrpc
+    }
+    Text(
+        text = label,
+        color = color,
+        fontSize = 9.sp,
+        fontWeight = FontWeight.Bold,
+        fontFamily = CodeFontFamily,
+        modifier = modifier
+            .clip(RoundedCornerShape(3.dp))
+            .background(color.copy(alpha = 0.14f))
+            .padding(horizontal = 4.dp, vertical = 1.dp),
+    )
 }

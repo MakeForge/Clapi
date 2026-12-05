@@ -10,11 +10,13 @@ description: Echo request parameters, headers, and JSON body fields, generate re
   <span class="badge badge-security">Zero Secret Exfiltration</span>
 </p>
 
-Mock response `body`, `headers[].value`, and `statusText` fields support `{{...}}` template interpolation evaluated fresh on every incoming HTTP request.
+Mock response `body` / `data`, `headers[].value`, `trailers[].value`, `statusMessage`, and `statusText` fields support `{{...}}` template interpolation evaluated fresh on every incoming HTTP, GraphQL, or gRPC request.
 
 ## Request Introspection (`req.*`)
 
-Reference data from the live incoming HTTP request directly in your mock responses:
+Reference data from the live incoming request directly in your mock responses:
+
+### HTTP Mock Expressions
 
 | Expression | Resolves To |
 | :--- | :--- |
@@ -25,6 +27,29 @@ Reference data from the live incoming HTTP request directly in your mock respons
 | <code v-pre>{{req.headers.x-correlation-id}}</code> | Incoming request header (matched case-insensitively). |
 | <code v-pre>{{req.body}}</code> | Raw UTF-8 incoming request body string. |
 | <code v-pre>{{req.body.user.email}}</code> | Dotted JSON path lookup into a JSON request body (supports array indices like `req.body.items.0.sku`). |
+
+### GraphQL Mock Expressions
+
+| Expression | Resolves To |
+| :--- | :--- |
+| <code v-pre>{{req.operationName}}</code> | Matched explicit operation name or primary root field name. |
+| <code v-pre>{{req.operationType}}</code> | `query` or `mutation`. |
+| <code v-pre>{{req.query}}</code> | Raw GraphQL query document string. |
+| <code v-pre>{{req.variables.id}}</code> | Dotted lookup into the GraphQL `variables` object (e.g., `req.variables.input.email`). |
+| <code v-pre>{{req.headers.x-tenant}}</code> | Incoming HTTP request header (case-insensitive). |
+
+### gRPC Mock Expressions
+
+| Expression | Resolves To |
+| :--- | :--- |
+| <code v-pre>{{req.service}}</code> | Fully-qualified gRPC service name (e.g., `users.UserService`). |
+| <code v-pre>{{req.method}}</code> | Unary RPC method name (e.g., `GetUser`). |
+| <code v-pre>{{req.body}}</code> | Full decoded JSON representation of the incoming Protobuf message. |
+| <code v-pre>{{req.body.user_id}}</code> | Dotted JSON path lookup into the decoded Protobuf request message. |
+| <code v-pre>{{req.metadata.x-caller}}</code> | Incoming gRPC request metadata value (case-insensitive). |
+
+> [!TIP]
+> **Unquoted Primitives for Typed JSON & Protobuf**: Write `"count": {{$randomInt(1, 50)}}` or `"active": {{$randomBoolean}}` without surrounding quotes so GraphQL JSON data and gRPC `JsonFormat` Protobuf serialization preserve native integer and boolean types.
 
 ### Default Fallback Filter (`| default:`)
 

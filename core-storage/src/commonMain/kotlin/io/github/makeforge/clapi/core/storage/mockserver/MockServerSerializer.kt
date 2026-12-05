@@ -8,9 +8,11 @@ import com.charleskorn.kaml.YamlNode
 import com.charleskorn.kaml.YamlNull
 import com.charleskorn.kaml.YamlScalar
 import io.github.makeforge.clapi.core.model.mockserver.CLAPI_MOCK_SCHEMA_VERSION
+import io.github.makeforge.clapi.core.model.mockserver.MockProtocol
 import io.github.makeforge.clapi.core.model.mockserver.MockServerDocument
 import io.github.makeforge.clapi.core.model.mockserver.MockValidationIssue
 import io.github.makeforge.clapi.core.model.mockserver.MockValidationSeverity
+import io.github.makeforge.clapi.core.model.mockserver.SUPPORTED_GRPC_STATUS_CODES
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -41,7 +43,17 @@ object MockServerSerializer {
 
     private val kaml: Yaml = Yaml.default
 
-    fun starterYaml(name: String = "My HTTP Mock", port: Int = 0): String = """
+    fun starterYaml(
+        name: String = "My HTTP Mock",
+        port: Int = 0,
+        protocol: MockProtocol = MockProtocol.HTTP,
+    ): String = when (protocol) {
+        MockProtocol.HTTP -> starterHttpYaml(name, port)
+        MockProtocol.GRAPHQL -> starterGraphQlYaml(name, port)
+        MockProtocol.GRPC -> starterGrpcYaml(name, port)
+    }
+
+    private fun starterHttpYaml(name: String, port: Int): String = """
 clapiMock: "$CLAPI_MOCK_SCHEMA_VERSION"
 protocol: http
 info:
@@ -103,6 +115,138 @@ routes:
         }
 """.trimIndent() + "\n"
 
+    private fun starterGraphQlYaml(name: String, port: Int): String = """
+clapiMock: "$CLAPI_MOCK_SCHEMA_VERSION"
+protocol: graphql
+info:
+  name: "${escapeYamlDoubleQuoted(name)}"
+  description: "Local GraphQL mock server"
+server:
+  host: "127.0.0.1"
+  port: $port
+  cors:
+    enabled: true
+graphql:
+  endpoint: "/graphql"
+  schema: |
+    type Query {
+      user(id: ID!): User
+    }
+    type Mutation {
+      updateUser(id: ID!, name: String!): User
+    }
+    type User {
+      id: ID!
+      name: String!
+      email: String!
+    }
+  operations:
+    - id: get-user-missing
+      name: "Missing user error"
+      operationType: query
+      operationName: GetUser
+      match:
+        variables:
+          id: "404"
+      response:
+        status: 200
+        errors:
+          - message: "User 404 not found"
+            path:
+              - user
+            extensions:
+              code: NOT_FOUND
+    - id: get-user
+      name: "Get user by ID"
+      operationType: query
+      operationName: GetUser
+      response:
+        status: 200
+        data: |
+          {
+            "user": {
+              "id": "{{req.variables.id | default: '1'}}",
+              "name": "{{${'$'}randomFullName}}",
+              "email": "{{${'$'}randomEmail}}"
+            }
+          }
+    - id: update-user
+      name: "Update user mutation"
+      operationType: mutation
+      operationName: UpdateUser
+      response:
+        status: 200
+        data: |
+          {
+            "updateUser": {
+              "id": "{{req.variables.id | default: '1'}}",
+              "name": "{{req.variables.name | default: 'Updated User'}}",
+              "email": "{{${'$'}randomEmail}}"
+            }
+          }
+""".trimIndent() + "\n"
+
+    private fun starterGrpcYaml(name: String, port: Int): String = """
+clapiMock: "$CLAPI_MOCK_SCHEMA_VERSION"
+protocol: grpc
+info:
+  name: "${escapeYamlDoubleQuoted(name)}"
+  description: "Local gRPC unary mock server"
+server:
+  host: "127.0.0.1"
+  port: $port
+grpc:
+  reflectionEnabled: true
+  inlineProtos:
+    - name: users.proto
+      content: |
+        syntax = "proto3";
+        package users;
+
+        service UserService {
+          rpc GetUser (GetUserRequest) returns (UserResponse);
+        }
+
+        message GetUserRequest {
+          string id = 1;
+        }
+
+        message UserResponse {
+          string id = 1;
+          string name = 2;
+          string email = 3;
+        }
+  methods:
+    - id: get-user-not-found
+      name: "User not found"
+      service: users.UserService
+      method: GetUser
+      match:
+        body:
+          id: "404"
+      response:
+        status: NOT_FOUND
+        statusMessage: "User {{req.body.id}} does not exist"
+        trailers:
+          - name: x-error-code
+            value: USER_NOT_FOUND
+    - id: get-user
+      name: "Get user"
+      service: users.UserService
+      method: GetUser
+      response:
+        status: OK
+        headers:
+          - name: x-mock-server
+            value: clapi-grpc
+        body: |
+          {
+            "id": "{{req.body.id | default: '1'}}",
+            "name": "{{${'$'}randomFullName}}",
+            "email": "{{${'$'}randomEmail}}"
+          }
+""".trimIndent() + "\n"
+
     fun serializeJson(document: MockServerDocument): String {
         val clean = sanitizeForPortableExport(document)
         return json.encodeToString(MockServerDocument.serializer(), clean)
@@ -120,6 +264,15 @@ routes:
         }
         if (clean.variables.isEmpty()) {
             mutable.remove("variables")
+        }
+        if (clean.protocol != MockProtocol.HTTP && clean.routes.isEmpty()) {
+            mutable.remove("routes")
+        }
+        if (clean.graphql == null) {
+            mutable.remove("graphql")
+        }
+        if (clean.grpc == null) {
+            mutable.remove("grpc")
         }
         return formatYamlObject(JsonObject(mutable), indent = 0).trimEnd() + "\n"
     }
@@ -266,6 +419,131 @@ routes:
                     )
                 } else {
                     seenTargets[target] = idx
+                }
+            }
+        }
+
+        when (doc.protocol) {
+            MockProtocol.HTTP -> {
+                if (doc.graphql != null) {
+                    issues.add(
+                        MockValidationIssue(
+                            path = "$.graphql",
+                            message = "'graphql' configuration is only allowed when protocol is 'graphql'.",
+                            line = resolveLineForPath("$.graphql", lineIndex),
+                            severity = MockValidationSeverity.ERROR,
+                            keyword = "protocolMismatch",
+                        )
+                    )
+                }
+                if (doc.grpc != null) {
+                    issues.add(
+                        MockValidationIssue(
+                            path = "$.grpc",
+                            message = "'grpc' configuration is only allowed when protocol is 'grpc'.",
+                            line = resolveLineForPath("$.grpc", lineIndex),
+                            severity = MockValidationSeverity.ERROR,
+                            keyword = "protocolMismatch",
+                        )
+                    )
+                }
+            }
+            MockProtocol.GRAPHQL -> {
+                if (doc.routes.isNotEmpty()) {
+                    issues.add(
+                        MockValidationIssue(
+                            path = "$.routes",
+                            message = "'routes' is only used for 'http' mocks; define GraphQL operations under 'graphql.operations'.",
+                            line = resolveLineForPath("$.routes", lineIndex),
+                            severity = MockValidationSeverity.ERROR,
+                            keyword = "protocolMismatch",
+                        )
+                    )
+                }
+                if (doc.grpc != null) {
+                    issues.add(
+                        MockValidationIssue(
+                            path = "$.grpc",
+                            message = "'grpc' configuration is not valid when protocol is 'graphql'.",
+                            line = resolveLineForPath("$.grpc", lineIndex),
+                            severity = MockValidationSeverity.ERROR,
+                            keyword = "protocolMismatch",
+                        )
+                    )
+                }
+                if (doc.graphql == null) {
+                    issues.add(
+                        MockValidationIssue(
+                            path = "$.graphql",
+                            message = "GraphQL mock servers require a 'graphql' section.",
+                            line = resolveLineForPath("$.protocol", lineIndex),
+                            severity = MockValidationSeverity.ERROR,
+                            keyword = "required",
+                        )
+                    )
+                }
+            }
+            MockProtocol.GRPC -> {
+                if (doc.routes.isNotEmpty()) {
+                    issues.add(
+                        MockValidationIssue(
+                            path = "$.routes",
+                            message = "'routes' is only used for 'http' mocks; define gRPC methods under 'grpc.methods'.",
+                            line = resolveLineForPath("$.routes", lineIndex),
+                            severity = MockValidationSeverity.ERROR,
+                            keyword = "protocolMismatch",
+                        )
+                    )
+                }
+                if (doc.graphql != null) {
+                    issues.add(
+                        MockValidationIssue(
+                            path = "$.graphql",
+                            message = "'graphql' configuration is not valid when protocol is 'grpc'.",
+                            line = resolveLineForPath("$.graphql", lineIndex),
+                            severity = MockValidationSeverity.ERROR,
+                            keyword = "protocolMismatch",
+                        )
+                    )
+                }
+                val grpcCfg = doc.grpc
+                if (grpcCfg == null) {
+                    issues.add(
+                        MockValidationIssue(
+                            path = "$.grpc",
+                            message = "gRPC mock servers require a 'grpc' section.",
+                            line = resolveLineForPath("$.protocol", lineIndex),
+                            severity = MockValidationSeverity.ERROR,
+                            keyword = "required",
+                        )
+                    )
+                } else {
+                    if (grpcCfg.protoFiles.isEmpty() && grpcCfg.inlineProtos.isEmpty()) {
+                        issues.add(
+                            MockValidationIssue(
+                                path = "$.grpc",
+                                message = "gRPC mock servers require at least one entry in 'grpc.protoFiles' or 'grpc.inlineProtos'.",
+                                line = resolveLineForPath("$.grpc", lineIndex),
+                                severity = MockValidationSeverity.ERROR,
+                                keyword = "protoSourceRequired",
+                            )
+                        )
+                    }
+                    grpcCfg.methods.forEachIndexed { idx, method ->
+                        val status = method.response.status.trim().uppercase()
+                        if (status !in SUPPORTED_GRPC_STATUS_CODES) {
+                            val statusPath = "$.grpc.methods[$idx].response.status"
+                            issues.add(
+                                MockValidationIssue(
+                                    path = statusPath,
+                                    message = "Unsupported gRPC status '$status'.",
+                                    line = resolveLineForPath(statusPath, lineIndex),
+                                    severity = MockValidationSeverity.ERROR,
+                                    keyword = "enum",
+                                )
+                            )
+                        }
+                    }
                 }
             }
         }

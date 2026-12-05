@@ -33,6 +33,125 @@ class ProtocJarParser(
         return parseProtoFile(resolvedProto, resolvedIncludes)
     }
 
+    /**
+     * Compiles one or more disk/Git-relative `.proto` files and/or inline `.proto` definitions
+     * together in a single `protoc` invocation so inline protos can import sibling inline or disk files.
+     */
+    suspend fun parseProtoSources(
+        protoFiles: List<String>,
+        inlineProtos: List<Pair<String, String>>,
+        includePaths: List<String> = emptyList(),
+        baseDir: String? = null,
+    ): ProtoSchemaDefinition = withContext(Dispatchers.IO) {
+        if (protoFiles.isEmpty() && inlineProtos.isEmpty()) {
+            throw ProtoParseException("No proto files or inline proto definitions provided.")
+        }
+
+        val effectiveBase = baseDir?.takeIf { it.isNotBlank() } ?: collectionBaseDir
+        val resolvedIncludePaths = includePaths.map { resolvePath(it, effectiveBase) }
+        val tempDescriptorFile = File.createTempFile("clapi_proto_multi_", ".desc")
+        val stagingDir = File.createTempFile("clapi_proto_multi_stage_", "").apply {
+            delete()
+            mkdirs()
+        }
+
+        try {
+            val targets = mutableListOf<File>()
+            val extraIncludeDirs = LinkedHashSet<String>()
+
+            // Stage inline protos preserving relative subdirectories if provided (e.g. "common/types.proto")
+            for ((rawName, content) in inlineProtos) {
+                val cleanName = rawName.trim().replace('\\', '/').trimStart('/')
+                if (cleanName.isEmpty() || cleanName.contains("..")) {
+                    throw ProtoParseException("Invalid inline proto filename: '$rawName'")
+                }
+                val dest = File(stagingDir, cleanName)
+                dest.parentFile?.mkdirs()
+                dest.writeText(content)
+                targets.add(dest)
+            }
+
+            // Stage disk proto files (and sibling .proto files from their directories)
+            for (rawPath in protoFiles) {
+                val resolvedPath = resolvePath(rawPath, effectiveBase)
+                val sourceFile = File(resolvedPath)
+                if (!sourceFile.exists() || !sourceFile.isFile) {
+                    throw ProtoParseException("Proto file does not exist: $rawPath")
+                }
+                val dest = File(stagingDir, sourceFile.name)
+                sourceFile.copyTo(dest, overwrite = true)
+                sourceFile.parentFile?.let { parent ->
+                    extraIncludeDirs.add(parent.absolutePath)
+                    parent.listFiles()?.forEach { sibling ->
+                        if (sibling.isFile && sibling.extension == "proto" && sibling.name != sourceFile.name) {
+                            val siblingDest = File(stagingDir, sibling.name)
+                            if (!siblingDest.exists()) {
+                                sibling.copyTo(siblingDest, overwrite = false)
+                            }
+                        }
+                    }
+                }
+                targets.add(dest)
+            }
+
+            val allIncludeDirs = normalizeIncludeDirs(stagingDir, resolvedIncludePaths + extraIncludeDirs)
+            val args = buildList {
+                add("--include_imports")
+                allIncludeDirs.forEach { dir -> add("-I$dir") }
+                add("--descriptor_set_out=${tempDescriptorFile.absolutePath}")
+                targets.distinctBy { it.absolutePath }.forEach { add(it.absolutePath) }
+            }
+
+            val result = try {
+                executeProtoc(args)
+            } catch (e: Exception) {
+                throw ProtoParseException("Failed to invoke protoc: ${e.message}", cause = e)
+            }
+
+            if (result.exitCode != 0) {
+                val errOutput = result.stderr.trim().ifBlank { result.stdout.trim() }
+                throw ProtoParseException(
+                    message = "Failed to compile proto schema (exit code ${result.exitCode})${if (errOutput.isNotEmpty()) ": $errOutput" else ""}",
+                    stderr = errOutput.ifBlank { null },
+                )
+            }
+
+            val descriptorBytes = tempDescriptorFile.readBytes()
+            val fileDescriptorSet = DescriptorProtos.FileDescriptorSet.parseFrom(descriptorBytes)
+            val fileDescriptors = buildFileDescriptors(fileDescriptorSet)
+
+            val services = fileDescriptors
+                .filter { fd -> fd.`package` != "google.protobuf" }
+                .flatMap { fd ->
+                    fd.services.map { service ->
+                        ProtoServiceInfo(
+                            fullName = service.fullName,
+                            methods = service.methods.map { method ->
+                                ProtoMethodInfo(
+                                    serviceFullName = service.fullName,
+                                    methodName = method.name,
+                                    fullMethodName = "${service.fullName}/${method.name}",
+                                    inputTypeName = method.inputType.fullName,
+                                    outputTypeName = method.outputType.fullName,
+                                    isClientStreaming = method.isClientStreaming,
+                                    isServerStreaming = method.isServerStreaming,
+                                )
+                            },
+                        )
+                    }
+                }
+
+            ProtoSchemaDefinition(
+                protoFilePath = protoFiles.firstOrNull() ?: inlineProtos.first().first,
+                services = services,
+                fileDescriptorBytes = descriptorBytes,
+            )
+        } finally {
+            runCatching { tempDescriptorFile.delete() }
+            runCatching { stagingDir.deleteRecursively() }
+        }
+    }
+
     private fun resolvePath(rawPath: String, explicitBaseDir: String? = collectionBaseDir): String {
         val trimmed = rawPath.trim()
         if (trimmed.isEmpty()) return ""

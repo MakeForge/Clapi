@@ -5,6 +5,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import io.github.makeforge.clapi.core.model.mockserver.MockProtocol
+import io.github.makeforge.clapi.core.network.grpc.GrpcCallRequest
+import io.github.makeforge.clapi.core.network.grpc.NettyDynamicGrpcClient
 import io.github.makeforge.clapi.core.storage.mockserver.DefaultMockServerRepository
 import io.github.makeforge.clapi.core.storage.opencollection.DefaultCanonicalCollectionRepository
 import io.github.makeforge.clapi.mcp.server.backend.UpsertMockServerInput
@@ -65,8 +68,10 @@ class MockServerUiTest {
         }
         composeRule.waitForIdle()
 
-        // 1. Create a mock server from the sidebar
+        // 1. Create an HTTP mock server from the sidebar protocol menu
         composeRule.onNodeWithTag("sidebar-new-mock-server-button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("sidebar-new-mock-http").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             appState.mockServerManager.records.value.isNotEmpty() && appState.activeTab?.isMockServerTab == true
         }
@@ -240,6 +245,203 @@ class MockServerUiTest {
         composeRule.waitForIdle()
         assertEquals(mcpYaml, tab.mockServerYamlDraft)
         assertTrue(!tab.isDirty)
+    }
+
+    @Test
+    fun createStartInspectTrafficAndHotReloadGraphQlAndGrpcFromUi() {
+        val appState = AppState(openDefaultTab = false).also { state = it }
+        appState.mockServersExpanded = true
+
+        composeRule.setContent {
+            ClapiTheme {
+                MainScreen(appState)
+            }
+        }
+        composeRule.waitForIdle()
+
+        // ── 1. Create GraphQL Mock Server from Sidebar protocol picker ──
+        composeRule.onNodeWithTag("sidebar-new-mock-server-button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("sidebar-new-mock-graphql").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            appState.mockServerManager.records.value.any { it.protocol == MockProtocol.GRAPHQL } &&
+                appState.activeTab?.mockServerProtocol == MockProtocol.GRAPHQL
+        }
+        composeRule.waitForIdle()
+
+        val gqlRecord = appState.mockServerManager.records.value.first { it.protocol == MockProtocol.GRAPHQL }
+        val gqlTab = appState.activeTab!!
+        composeRule.onNodeWithTag("mock-server-protocol-badge-${gqlRecord.id}", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("mock-editor-protocol-badge").assertIsDisplayed()
+
+        // Start GraphQL mock
+        composeRule.onNodeWithTag("mock-editor-start-stop-button").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            appState.mockServerManager.getRuntimeState(gqlRecord.id).isRunning
+        }
+        composeRule.waitForIdle()
+
+        val gqlEndpoint = appState.mockServerManager.getRuntimeState(gqlRecord.id).endpointUrl!!
+        val (gqlStatus, gqlBody) = httpPostJson(
+            gqlEndpoint,
+            """{"operationName":"GetUser","query":"query GetUser(${'$'}id: ID!) { user(id: ${'$'}id) { id name } }","variables":{"id":"99"}}""",
+        )
+        assertEquals(200, gqlStatus)
+        assertTrue(gqlBody.contains("99"), "Expected echoed GraphQL id in: $gqlBody")
+
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            appState.mockServerManager.getTrafficSnapshot(gqlRecord.id).size == 1
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("GetUser", useUnmergedTree = true).assertIsDisplayed()
+
+        // Hot-reload GraphQL mock from editor
+        composeRule.runOnIdle {
+            gqlTab.mockServerYamlDraft = """
+                clapiMock: "1.0.0"
+                protocol: graphql
+                info:
+                  name: "GraphQL Hot Reloaded"
+                server:
+                  host: "127.0.0.1"
+                  port: 0
+                graphql:
+                  endpoint: /graphql
+                  operations:
+                    - id: get-user
+                      operationType: query
+                      operationName: GetUser
+                      response:
+                        data: '{"user":{"id":"{{req.variables.id}}","name":"Reloaded User"}}'
+            """.trimIndent()
+            gqlTab.isDirty = true
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("mock-editor-save-button").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            !gqlTab.isDirty && appState.mockServerManager.findRecord(gqlRecord.id)?.displayName == "GraphQL Hot Reloaded"
+        }
+        val (_, gqlReloadedBody) = httpPostJson(
+            gqlEndpoint,
+            """{"operationName":"GetUser","query":"query GetUser(${'$'}id: ID!) { user(id: ${'$'}id) { id name } }","variables":{"id":"99"}}""",
+        )
+        assertTrue(gqlReloadedBody.contains("Reloaded User"), "Expected reloaded GraphQL body, got: $gqlReloadedBody")
+
+        // Stop GraphQL mock
+        composeRule.onNodeWithTag("mock-editor-start-stop-button").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            !appState.mockServerManager.getRuntimeState(gqlRecord.id).isRunning
+        }
+
+        // ── 2. Create gRPC Mock Server from Sidebar protocol picker ──
+        composeRule.onNodeWithTag("sidebar-new-mock-server-button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("sidebar-new-mock-grpc").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            appState.mockServerManager.records.value.any { it.protocol == MockProtocol.GRPC } &&
+                appState.activeTab?.mockServerProtocol == MockProtocol.GRPC
+        }
+        composeRule.waitForIdle()
+
+        val grpcRecord = appState.mockServerManager.records.value.first { it.protocol == MockProtocol.GRPC }
+        val grpcTab = appState.activeTab!!
+        composeRule.onNodeWithTag("mock-server-protocol-badge-${grpcRecord.id}", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("mock-editor-protocol-badge").assertIsDisplayed()
+
+        // Start gRPC mock
+        composeRule.onNodeWithTag("mock-editor-start-stop-button").performClick()
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            appState.mockServerManager.getRuntimeState(grpcRecord.id).isRunning
+        }
+        composeRule.waitForIdle()
+
+        val grpcPort = appState.mockServerManager.getRuntimeState(grpcRecord.id).boundPort!!
+        val starterProtoContent = grpcRecord.document!!.grpc!!.inlineProtos.first().content
+        val protoFile = File(tempDir, "users.proto").apply { writeText(starterProtoContent) }
+
+        val grpcClient = NettyDynamicGrpcClient()
+        val firstRpc = runBlocking {
+            grpcClient.executeUnary(
+                GrpcCallRequest(
+                    requestId = "ui-grpc-1",
+                    host = "127.0.0.1",
+                    port = grpcPort,
+                    useTls = false,
+                    protoFilePath = protoFile.absolutePath,
+                    fullMethodName = "users.UserService/GetUser",
+                    jsonPayload = """{"id":"42"}""",
+                )
+            )
+        }
+        assertEquals(0, firstRpc.statusCode, "Expected gRPC OK: ${firstRpc.errorMessage}")
+        assertTrue(firstRpc.responseJson.orEmpty().contains("42"))
+
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            appState.mockServerManager.getTrafficSnapshot(grpcRecord.id).size == 1
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("users.UserService/GetUser", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("OK", useUnmergedTree = true).assertIsDisplayed()
+
+        // Open Response detail tab -> verify Trailers section renders for gRPC
+        composeRule.onNodeWithTag("mock-traffic-detail-response-tab").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("mock-traffic-trailers-header").assertIsDisplayed()
+
+        // Hot-reload gRPC mock from editor
+        val updatedGrpcYaml = grpcRecord.rawYaml.replace(
+            "\"name\": \"{{\$randomFullName}}\"",
+            "\"name\": \"Reloaded User\"",
+        )
+        composeRule.runOnIdle {
+            grpcTab.mockServerYamlDraft = updatedGrpcYaml
+            grpcTab.isDirty = true
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("mock-editor-save-button").performClick()
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            !grpcTab.isDirty && appState.mockServerManager.findRecord(grpcRecord.id)?.rawYaml?.contains("Reloaded User") == true
+        }
+
+        val reloadedRpc = runBlocking {
+            grpcClient.executeUnary(
+                GrpcCallRequest(
+                    requestId = "ui-grpc-2",
+                    host = "127.0.0.1",
+                    port = grpcPort,
+                    useTls = false,
+                    protoFilePath = protoFile.absolutePath,
+                    fullMethodName = "users.UserService/GetUser",
+                    jsonPayload = """{"id":"42"}""",
+                )
+            )
+        }
+        assertEquals(0, reloadedRpc.statusCode)
+        assertTrue(reloadedRpc.responseJson.orEmpty().contains("Reloaded User"), "Expected reloaded gRPC body, got: ${reloadedRpc.responseJson}")
+
+        // Stop gRPC mock
+        composeRule.onNodeWithTag("mock-editor-start-stop-button").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            !appState.mockServerManager.getRuntimeState(grpcRecord.id).isRunning
+        }
+    }
+
+    private fun httpPostJson(url: String, jsonBody: String): Pair<Int, String> {
+        val conn = URI(url).toURL().openConnection() as HttpURLConnection
+        conn.requestMethod = "POST"
+        conn.doOutput = true
+        conn.setRequestProperty("Content-Type", "application/json")
+        conn.connectTimeout = 3000
+        conn.readTimeout = 3000
+        conn.outputStream.use { it.write(jsonBody.toByteArray()) }
+        return try {
+            val code = conn.responseCode
+            val stream = if (code in 200..399) conn.inputStream else conn.errorStream
+            val body = stream?.bufferedReader()?.readText().orEmpty()
+            code to body
+        } finally {
+            conn.disconnect()
+        }
     }
 
     private fun httpGet(url: String): Pair<Int, String> {

@@ -12,6 +12,7 @@ import io.github.makeforge.clapi.core.storage.history.DefaultExecutionHistorySto
 import io.github.makeforge.clapi.core.storage.history.ExecutionHistoryStore
 import io.github.makeforge.clapi.core.storage.mockserver.DefaultMockServerRepository
 import io.github.makeforge.clapi.core.storage.mockserver.MockServerRepository
+import io.github.makeforge.clapi.core.model.mockserver.MockProtocol
 import io.github.makeforge.clapi.core.model.mockserver.StoredMockServerRecord
 import io.github.makeforge.clapi.core.storage.opencollection.CanonicalCollectionRepository
 import io.github.makeforge.clapi.core.storage.opencollection.CollectionStorageException
@@ -56,6 +57,9 @@ object WorkspaceRepository {
     var mockServerRepository: MockServerRepository = DefaultMockServerRepository(
         baseDirectory = (canonicalRepository as? DefaultCanonicalCollectionRepository)?.baseDirectory,
     )
+
+    fun localBaseDirectory(): String? =
+        (canonicalRepository as? DefaultCanonicalCollectionRepository)?.baseDirectory
 
     val delegatingMockServerRepository: MockServerRepository = object : MockServerRepository {
         override suspend fun loadAll(): List<StoredMockServerRecord> = mockServerRepository.loadAll()
@@ -231,7 +235,9 @@ object WorkspaceRepository {
                 if (fileExists(yamlPath)) {
                     runCatching {
                         val content = readTextFile(yamlPath)
-                        if (content != mock.rawYaml) {
+                        val externalSchemaDeps = mock.protocol == MockProtocol.GRPC ||
+                            mock.document?.graphql?.schemaFile != null
+                        if (content != mock.rawYaml || externalSchemaDeps) {
                             val result = runBlocking {
                                 state.mockServerManager.updateYaml(
                                     idOrName = mock.id,
@@ -240,7 +246,12 @@ object WorkspaceRepository {
                                 )
                             }
                             state.syncMockServerTabNames(mock.id, result.record.displayName)
-                            reloadedCount++
+                            state.openTabs.filter { it.mockServerId == mock.id }.forEach { tab ->
+                                tab.mockServerProtocol = result.record.protocol
+                            }
+                            if (content != mock.rawYaml || result.hotReloaded) {
+                                reloadedCount++
+                            }
                         }
                     }
                 }

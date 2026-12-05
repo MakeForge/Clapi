@@ -123,6 +123,41 @@ class MockTemplateRenderer(
         )
     }
 
+    /**
+     * Resolves an arbitrary template string against [document] and [incoming] request context
+     * (used by GraphQL and gRPC mock hosts alongside HTTP).
+     */
+    suspend fun renderTemplate(
+        document: MockServerDocument,
+        template: String,
+        routeName: String,
+        incoming: MockIncomingRequest,
+        warnings: MutableList<String>,
+    ): String {
+        val envContext = runCatching {
+            environmentProvider.resolve(document.server.environment)
+        }.getOrElse { MockEnvironmentContext() }
+        val mockVars = document.variables
+            .filter { !it.disabled && it.name.isNotBlank() }
+            .associate { it.name.trim() to it.value }
+        val parsedJsonBody: JsonElement? = incoming.body.trim().takeIf { it.isNotEmpty() }?.let { raw ->
+            runCatching { lenientJson.parseToJsonElement(raw) }.getOrNull()
+        }
+        val parsedGqlVars: JsonElement? = incoming.graphqlVariablesJson?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
+            runCatching { lenientJson.parseToJsonElement(raw) }.getOrNull()
+        }
+        return renderString(
+            template = template,
+            routeName = routeName,
+            incoming = incoming,
+            parsedJsonBody = parsedJsonBody,
+            parsedGraphQlVariables = parsedGqlVars,
+            mockVars = mockVars,
+            envContext = envContext,
+            warnings = warnings,
+        )
+    }
+
     internal suspend fun renderString(
         template: String,
         routeName: String,
@@ -131,6 +166,7 @@ class MockTemplateRenderer(
         mockVars: Map<String, String>,
         envContext: MockEnvironmentContext,
         warnings: MutableList<String>,
+        parsedGraphQlVariables: JsonElement? = null,
     ): String {
         if (template.isEmpty()) return template
 
@@ -156,6 +192,7 @@ class MockTemplateRenderer(
                 routeName = routeName,
                 incoming = incoming,
                 parsedJsonBody = parsedJsonBody,
+                parsedGraphQlVariables = parsedGraphQlVariables,
                 mockVars = mockVars,
                 envContext = envContext,
                 activeUserDynMap = activeUserDynMap,
@@ -174,6 +211,7 @@ class MockTemplateRenderer(
         routeName: String,
         incoming: MockIncomingRequest,
         parsedJsonBody: JsonElement?,
+        parsedGraphQlVariables: JsonElement?,
         mockVars: Map<String, String>,
         envContext: MockEnvironmentContext,
         activeUserDynMap: Map<String, UserDynamicVariable>,
@@ -191,7 +229,7 @@ class MockTemplateRenderer(
 
         // 2. Incoming Request Context (req.*)
         if (expr == "req" || expr.startsWith("req.")) {
-            val resolved = resolveRequestExpression(expr, incoming, parsedJsonBody)
+            val resolved = resolveRequestExpression(expr, incoming, parsedJsonBody, parsedGraphQlVariables)
             return if (!resolved.isNullOrEmpty()) resolved else (fallback ?: "")
         }
 
@@ -254,10 +292,15 @@ class MockTemplateRenderer(
         expr: String,
         incoming: MockIncomingRequest,
         parsedJsonBody: JsonElement?,
+        parsedGraphQlVariables: JsonElement? = null,
     ): String? {
-        if (expr == "req.method") return incoming.method
+        if (expr == "req.method") return incoming.grpcMethod ?: incoming.method
         if (expr == "req.path") return incoming.path
         if (expr == "req.body") return incoming.body
+        if (expr == "req.operationName") return incoming.graphqlOperationName
+        if (expr == "req.operationType") return incoming.graphqlOperationType
+        if (expr == "req.query") return incoming.graphqlQuery
+        if (expr == "req.service") return incoming.grpcService
 
         val bracket = BRACKET_ACCESS_REGEX.find(expr)
         if (bracket != null) {
@@ -267,6 +310,8 @@ class MockTemplateRenderer(
                 "req.params" -> incoming.pathParams[key]
                 "req.query", "req.queryParams" -> incoming.queryParams[key]
                 "req.headers" -> lookupHeaderCaseInsensitive(incoming.headers, key)
+                "req.metadata" -> lookupHeaderCaseInsensitive(incoming.grpcMetadata.ifEmpty { incoming.headers }, key)
+                "req.variables" -> navigateJson(parsedGraphQlVariables, listOf(key))
                 "req.body" -> navigateJson(parsedJsonBody, listOf(key))
                 else -> null
             }
@@ -288,6 +333,14 @@ class MockTemplateRenderer(
             expr.startsWith("req.headers.") -> {
                 val key = expr.removePrefix("req.headers.")
                 lookupHeaderCaseInsensitive(incoming.headers, key)
+            }
+            expr.startsWith("req.metadata.") -> {
+                val key = expr.removePrefix("req.metadata.")
+                lookupHeaderCaseInsensitive(incoming.grpcMetadata.ifEmpty { incoming.headers }, key)
+            }
+            expr.startsWith("req.variables.") -> {
+                val path = expr.removePrefix("req.variables.").split('.').filter { it.isNotEmpty() }
+                navigateJson(parsedGraphQlVariables, path)
             }
             expr.startsWith("req.body.") -> {
                 val path = expr.removePrefix("req.body.").split('.').filter { it.isNotEmpty() }

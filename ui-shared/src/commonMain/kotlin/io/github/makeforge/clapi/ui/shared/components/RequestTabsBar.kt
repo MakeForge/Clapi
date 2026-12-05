@@ -77,6 +77,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import kotlin.math.roundToInt
 import io.github.makeforge.clapi.core.model.RequestKind
+import io.github.makeforge.clapi.core.model.mockserver.MockProtocol
 import io.github.makeforge.clapi.ui.shared.generated.resources.Res
 import io.github.makeforge.clapi.ui.shared.generated.resources.ic_article
 import io.github.makeforge.clapi.ui.shared.generated.resources.ic_close
@@ -469,15 +470,20 @@ private fun RequestTabChip(
                 )
             }
             if (tab.isMockServerTab) {
+                val (badgeText, badgeColor) = when (tab.mockServerProtocol) {
+                    MockProtocol.HTTP -> "HTTP" to ClapiColors.BadgeHttp
+                    MockProtocol.GRAPHQL -> "GQL" to ClapiColors.MethodGraphQl
+                    MockProtocol.GRPC -> "gRPC" to ClapiColors.BadgeGrpc
+                }
                 Text(
-                    text = "MOCK",
-                    color = ClapiColors.BadgeHttp,
+                    text = badgeText,
+                    color = badgeColor,
                     fontSize = 9.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = CodeFontFamily,
                     modifier = Modifier
                         .clip(RoundedCornerShape(3.dp))
-                        .background(ClapiColors.BadgeHttp.copy(alpha = 0.14f))
+                        .background(badgeColor.copy(alpha = 0.14f))
                         .padding(horizontal = 4.dp, vertical = 1.dp)
                         .testTag("tab-mock-badge-${tab.id}"),
                 )

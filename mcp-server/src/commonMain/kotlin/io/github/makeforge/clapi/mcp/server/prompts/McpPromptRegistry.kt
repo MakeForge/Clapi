@@ -72,8 +72,8 @@ object McpPromptRegistry : McpPromptProvider {
         ),
         McpPrompt(
             name = "create_mock_from_collection",
-            title = "Create HTTP Mock Server from Collection",
-            description = "Inspects a sanitized Clapi collection and the clapiMock v1.0.0 schema to generate, validate, save, and start a matching local HTTP mock server.",
+            title = "Create Mock Server from Collection",
+            description = "Inspects a sanitized Clapi collection and the clapiMock v1.0.0 schema to generate, validate, save, and start a matching local HTTP, GraphQL, or gRPC mock server.",
             arguments = listOf(
                 McpPromptArgument(
                     name = "collectionId",
@@ -90,12 +90,17 @@ object McpPromptRegistry : McpPromptProvider {
                     description = "Optional preferred local port (0 for auto-assign).",
                     required = false,
                 ),
+                McpPromptArgument(
+                    name = "protocol",
+                    description = "Optional target protocol: 'http', 'graphql', or 'grpc' (defaults to 'http').",
+                    required = false,
+                ),
             ),
         ),
         McpPrompt(
             name = "mock_unmatched_traffic",
             title = "Mock Unmatched Incoming Traffic",
-            description = "Inspects unmatched incoming 404 requests captured by a mock server and adds realistic routes via clapi_patch_mock_route.",
+            description = "Inspects unmatched incoming requests (HTTP 404, GraphQL unmatched operations, or gRPC UNIMPLEMENTED calls) captured by a mock server and adds realistic rules via clapi_patch_mock_route.",
             arguments = listOf(
                 McpPromptArgument(
                     name = "mockId",
@@ -235,32 +240,44 @@ object McpPromptRegistry : McpPromptProvider {
                 val schema = backend.getMockSchema()
                 val mockName = arguments["mockName"]?.trim()?.takeIf { it.isNotEmpty() } ?: "${collection.name} Mock"
                 val port = arguments["port"]?.trim()?.toIntOrNull() ?: 0
+                val protocol = arguments["protocol"]?.trim()?.lowercase()?.takeIf { it in setOf("http", "graphql", "grpc") } ?: "http"
+                val exampleYaml = schema.examples[protocol] ?: schema.exampleYaml
+                val protocolLabel = when (protocol) {
+                    "graphql" -> "GraphQL"
+                    "grpc" -> "gRPC"
+                    else -> "HTTP"
+                }
+                val protocolGuidance = when (protocol) {
+                    "graphql" -> "Use `protocol: graphql` with a `graphql:` section (`endpoint`, optional `schema` SDL for introspection, and `operations:` rules with `operationType`, `operationName`, optional `match.variables`/`match.headers`, and `response.data`/`response.errors`)."
+                    "grpc" -> "Use `protocol: grpc` with a `grpc:` section (`reflectionEnabled: true`, `inlineProtos` or relative `protoFiles`, and `methods:` rules with `service`, `method`, optional `match.body`/`match.metadata`, and `response.status`/`response.body`/`response.trailers`)."
+                    else -> "Use `protocol: http` with `routes:` covering the collection's HTTP endpoints with realistic status codes, headers, and bodies."
+                }
                 val colJson = json.encodeToString(SanitizedCollectionDto.serializer(), collection)
 
                 McpGetPromptResult(
-                    description = "Create HTTP mock server '$mockName' from collection '${collection.name}'",
+                    description = "Create $protocolLabel mock server '$mockName' from collection '${collection.name}'",
                     messages = listOf(
                         McpPromptMessage(
                             role = "user",
                             content = McpContent(
                                 type = "text",
                                 text = """
-                                    Generate a Clapi HTTP Mock Server named **$mockName** (port `$port`) covering the HTTP requests in collection **${collection.name}**.
+                                    Generate a Clapi $protocolLabel Mock Server named **$mockName** (port `$port`, protocol `$protocol`) covering the requests in collection **${collection.name}**.
 
                                     ### 1. Sanitized Collection
                                     ```json
                                     $colJson
                                     ```
 
-                                    ### 2. Clapi Mock Template Syntax & Example YAML
+                                    ### 2. Clapi Mock Template Syntax & $protocolLabel Example YAML
                                     ${schema.templateSyntax}
 
                                     ```yaml
-                                    ${schema.exampleYaml}
+                                    $exampleYaml
                                     ```
 
                                     ### Instructions
-                                    1. Craft a complete `clapiMock: "1.0.0"` YAML document covering the collection's HTTP endpoints with realistic responses using `req.*` and built-in Faker tokens (`{{${'$'}guid}}`, `{{${'$'}randomEmail}}`, etc.).
+                                    1. Craft a complete `clapiMock: "1.0.0"` YAML document. $protocolGuidance Use `req.*` and built-in Faker tokens (`{{${'$'}guid}}`, `{{${'$'}randomEmail}}`, etc.) where helpful.
                                     2. Dry-run validate with `clapi_upsert_mock_server(yaml=..., validateOnly=true)`.
                                     3. Save with `clapi_upsert_mock_server(yaml=..., validateOnly=false)` and start it using `clapi_control_mock_server(mockId=..., action="start")`.
                                 """.trimIndent()
@@ -278,23 +295,34 @@ object McpPromptRegistry : McpPromptProvider {
                 )
                 val schema = backend.getMockSchema()
                 val unmatchedJson = json.encodeToString(MockTrafficListDto.serializer(), unmatched)
+                val protocol = detail.server.protocol.lowercase()
+                val patchGuidance = when (protocol) {
+                    "graphql" -> "For each distinct unmatched GraphQL operation, call `clapi_patch_mock_route(mockId=\"${detail.server.id}\", action=\"upsert\", graphqlOperation=...)` with realistic `data` or `errors` responses."
+                    "grpc" -> "For each distinct unmatched `(service, method)` unary RPC (returned `UNIMPLEMENTED`), call `clapi_patch_mock_route(mockId=\"${detail.server.id}\", action=\"upsert\", grpcMethod=...)` with realistic `status`, `body`, and `trailers`."
+                    else -> "For each distinct unmatched `(method, path)` pattern, call `clapi_patch_mock_route(mockId=\"${detail.server.id}\", action=\"upsert\", route=...)` with realistic status codes, headers, and response bodies."
+                }
+                val unmatchedHeading = when (protocol) {
+                    "graphql" -> "Captured Unmatched GraphQL Operations"
+                    "grpc" -> "Captured Unmatched gRPC Calls (UNIMPLEMENTED)"
+                    else -> "Captured Unmatched HTTP Requests (404)"
+                }
 
                 McpGetPromptResult(
-                    description = "Add missing routes for unmatched traffic on '${detail.server.name}'",
+                    description = "Add missing rules for unmatched $protocol traffic on '${detail.server.name}'",
                     messages = listOf(
                         McpPromptMessage(
                             role = "user",
                             content = McpContent(
                                 type = "text",
                                 text = """
-                                    Inspect the unmatched incoming requests on mock server **${detail.server.name}** (`id=${detail.server.id}`) and add realistic HTTP routes for them using `clapi_patch_mock_route`.
+                                    Inspect the unmatched incoming requests on **$protocol** mock server **${detail.server.name}** (`id=${detail.server.id}`) and add realistic mock rules for them using `clapi_patch_mock_route`.
 
                                     ### 1. Current Mock Server YAML
                                     ```yaml
                                     ${detail.rawYaml}
                                     ```
 
-                                    ### 2. Captured Unmatched Requests (404)
+                                    ### 2. $unmatchedHeading
                                     ```json
                                     $unmatchedJson
                                     ```
@@ -302,7 +330,7 @@ object McpPromptRegistry : McpPromptProvider {
                                     ### 3. Template Reference
                                     ${schema.templateSyntax}
 
-                                    For each distinct unmatched `(method, path)` pattern, call `clapi_patch_mock_route(mockId="${detail.server.id}", action="upsert", route=...)` with realistic status codes, headers, and response bodies.
+                                    $patchGuidance
                                 """.trimIndent()
                             )
                         )
