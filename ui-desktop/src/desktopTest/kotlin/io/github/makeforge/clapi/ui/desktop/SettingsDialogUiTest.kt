@@ -11,8 +11,12 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import io.github.makeforge.clapi.ui.shared.components.dialogs.settings.SettingsDialog
+import io.github.makeforge.clapi.ui.shared.components.dialogs.settings.SettingsSection
+import io.github.makeforge.clapi.ui.shared.platform.DocsLinks
 import io.github.makeforge.clapi.ui.shared.state.AppState
 import io.github.makeforge.clapi.ui.shared.i18n.AppLanguage
 import io.github.makeforge.clapi.ui.shared.theme.ClapiTheme
@@ -379,5 +383,120 @@ class SettingsDialogUiTest {
         input.performTextInput("99")
         composeRule.waitForIdle()
         kotlin.test.assertEquals(12, state.settings.snackbarAutoDismissSec)
+    }
+
+    @Test
+    fun general_settings_keeps_open_help_and_about_button() {
+        val state = AppState(openDefaultTab = false).apply { showSettingsDialog = true }
+        val openedUrls = mutableListOf<String>()
+
+        composeRule.setContent {
+            ClapiTheme(appTheme = state.settings.theme) {
+                SettingsDialog(
+                    state = state,
+                    useDialogWindow = false,
+                    initialSection = SettingsSection.GENERAL,
+                    onOpenDocsUrl = { openedUrls.add(it) },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("settings-open-docs-button", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("settings-help-about-button", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Open Help & About", useUnmergedTree = true).assertIsDisplayed()
+
+        composeRule.onNodeWithTag("settings-help-about-button", useUnmergedTree = true).performClick()
+        composeRule.waitForIdle()
+
+        assertTrue(state.showHelpDialog)
+        assertTrue(openedUrls.isEmpty())
+    }
+
+    @Test
+    fun documented_settings_sections_show_open_docs_button_with_matching_urls() {
+        val state = AppState(openDefaultTab = false).apply { showSettingsDialog = true }
+        val openedUrls = mutableListOf<String>()
+
+        composeRule.setContent {
+            ClapiTheme(appTheme = state.settings.theme) {
+                SettingsDialog(
+                    state = state,
+                    useDialogWindow = false,
+                    onOpenDocsUrl = { openedUrls.add(it) },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val expectedBySection = listOf(
+            SettingsSection.NETWORK to DocsLinks.settingsNetworkProxy,
+            SettingsSection.PROXY to DocsLinks.settingsNetworkProxy,
+            SettingsSection.SECRETS to DocsLinks.secretManagers,
+            SettingsSection.SCRIPTING to DocsLinks.scriptingArchitecture,
+            SettingsSection.MCP_SERVER to DocsLinks.mcpServer,
+        )
+
+        expectedBySection.forEach { (section, expectedUrl) ->
+            openedUrls.clear()
+            composeRule.onNodeWithTag("settings-section-${section.name.lowercase()}", useUnmergedTree = true)
+                .performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("settings-help-about-button", useUnmergedTree = true).assertDoesNotExist()
+            composeRule.onNodeWithTag("settings-open-docs-button", useUnmergedTree = true)
+                .performScrollTo()
+                .assertIsDisplayed()
+            composeRule.onNodeWithText("Open Docs", useUnmergedTree = true).assertIsDisplayed()
+
+            composeRule.onNodeWithTag("settings-open-docs-button", useUnmergedTree = true).performClick()
+            composeRule.waitForIdle()
+
+            kotlin.test.assertEquals(
+                listOf(expectedUrl),
+                openedUrls,
+                "Expected Open Docs on $section to open $expectedUrl",
+            )
+        }
+
+        // Also verify title bar DocsHelpButton on MCP Server uses MCP Server docs
+        openedUrls.clear()
+        composeRule.onNodeWithTag("settings-docs-btn", useUnmergedTree = true).performClick()
+        composeRule.waitForIdle()
+        kotlin.test.assertEquals(listOf(DocsLinks.mcpServer), openedUrls)
+    }
+
+    @Test
+    fun undocumented_settings_sections_omit_footer_docs_and_help_buttons() {
+        val state = AppState(openDefaultTab = false).apply { showSettingsDialog = true }
+
+        composeRule.setContent {
+            ClapiTheme(appTheme = state.settings.theme) {
+                SettingsDialog(
+                    state = state,
+                    useDialogWindow = false,
+                    onOpenDocsUrl = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val sectionsWithoutDocs = listOf(
+            SettingsSection.EDITOR,
+            SettingsSection.THEME,
+            SettingsSection.LANGUAGE,
+            SettingsSection.DATA,
+        )
+
+        sectionsWithoutDocs.forEach { section ->
+            composeRule.onNodeWithTag("settings-section-${section.name.lowercase()}", useUnmergedTree = true)
+                .performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("settings-help-about-button", useUnmergedTree = true).assertDoesNotExist()
+            composeRule.onNodeWithTag("settings-open-docs-button", useUnmergedTree = true).assertDoesNotExist()
+        }
     }
 }

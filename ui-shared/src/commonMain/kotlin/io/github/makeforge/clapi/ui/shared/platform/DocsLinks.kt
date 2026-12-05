@@ -84,9 +84,13 @@ object DocsLinks {
     val rabbitmq: String
         get() = url("/request-types/rabbitmq/")
 
-    /** MCP (Model Context Protocol) documentation page. */
+    /** MCP (Model Context Protocol) client documentation page. */
     val mcp: String
         get() = url("/request-types/mcp/")
+
+    /** Embedded & CLI MCP Server documentation page. */
+    val mcpServer: String
+        get() = url("/automation/mcp-server")
 
     /** Realtime Streaming documentation page. */
     val realtime: String
@@ -115,6 +119,10 @@ object DocsLinks {
     /** Application Settings reference page. */
     val settings: String
         get() = url("/settings/settings")
+
+    /** Network & Proxy section of the Application Settings documentation page. */
+    val settingsNetworkProxy: String
+        get() = url("/settings/settings#_2-network-proxy")
 
     /** Import documentation page. */
     val importDocs: String

@@ -260,6 +260,8 @@ object Strings {
     val readOnly: String @Composable @ReadOnlyComposable get() = t("read_only")
     val snackbarAutoDismissSeconds: String @Composable @ReadOnlyComposable get() = t("snackbar_auto_dismiss_seconds")
     val settingsSnackbarAutoDismissDesc: String @Composable @ReadOnlyComposable get() = t("settings_snackbar_auto_dismiss_desc")
+    val openHelpAbout: String @Composable @ReadOnlyComposable get() = t("open_help_about")
+    val openDocs: String @Composable @ReadOnlyComposable get() = t("open_docs")
 
     @Composable
     @ReadOnlyComposable

@@ -34,6 +34,7 @@ import io.github.makeforge.clapi.ui.shared.generated.resources.*
 import io.github.makeforge.clapi.ui.shared.i18n.Strings
 import io.github.makeforge.clapi.ui.shared.platform.DocsLinks
 import io.github.makeforge.clapi.ui.shared.platform.PlatformColumnVerticalScrollbar
+import io.github.makeforge.clapi.ui.shared.platform.openUrlInBrowser
 import io.github.makeforge.clapi.ui.shared.state.AppState
 import io.github.makeforge.clapi.ui.shared.theme.ClapiColors
 import kotlin.math.roundToInt
@@ -67,12 +68,26 @@ private fun settingsSectionLabel(section: SettingsSection): String = when (secti
     SettingsSection.DATA -> Strings.t("data")
 }
 
+internal fun settingsSectionDocUrl(section: SettingsSection): String? = when (section) {
+    SettingsSection.NETWORK,
+    SettingsSection.PROXY -> DocsLinks.settingsNetworkProxy
+    SettingsSection.SECRETS -> DocsLinks.secretManagers
+    SettingsSection.SCRIPTING -> DocsLinks.scriptingArchitecture
+    SettingsSection.MCP_SERVER -> DocsLinks.mcpServer
+    SettingsSection.GENERAL,
+    SettingsSection.EDITOR,
+    SettingsSection.THEME,
+    SettingsSection.LANGUAGE,
+    SettingsSection.DATA -> null
+}
+
 @Composable
 fun SettingsDialog(
     state: AppState,
     modifier: Modifier = Modifier,
     useDialogWindow: Boolean = true,
     initialSection: SettingsSection = SettingsSection.GENERAL,
+    onOpenDocsUrl: (String) -> Unit = ::openUrlInBrowser,
 ) {
     if (!state.showSettingsDialog && useDialogWindow) return
 
@@ -89,11 +104,8 @@ fun SettingsDialog(
                 .height(660.dp)
                 .testTag("settings-dialog"),
         ) {
-                val docUrl = when (selectedSection) {
-                    SettingsSection.SECRETS -> DocsLinks.secretManagers
-                    SettingsSection.SCRIPTING -> DocsLinks.scriptingArchitecture
-                    else -> DocsLinks.settings
-                }
+                val sectionDocUrl = settingsSectionDocUrl(selectedSection)
+                val titleBarDocUrl = sectionDocUrl ?: DocsLinks.settings
                 DialogTitleBar(
                     title = Strings.settings,
                     icon = painterResource(Res.drawable.ic_settings),
@@ -103,7 +115,8 @@ fun SettingsDialog(
                     onDrag = dragState::onDrag,
                     actions = {
                         DocsHelpButton(
-                            url = docUrl,
+                            url = titleBarDocUrl,
+                            onClick = { onOpenDocsUrl(titleBarDocUrl) },
                             tooltip = "Settings documentation",
                             tag = "settings-docs-btn",
                             size = 24.dp,
@@ -191,21 +204,56 @@ fun SettingsDialog(
                         SettingsSection.DATA     -> DataSettings(state)
                     }
 
-                    Spacer(Modifier.height(20.dp))
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(ClapiColors.SurfaceContainer)
-                            .clickable { state.showHelpDialog = true }
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
-                            .testTag("settings-help-about-button"),
-                    ) {
-                        Text(
-                            text = "Open Help & About",
-                            color = ClapiColors.Primary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
+                    when {
+                        selectedSection == SettingsSection.GENERAL -> {
+                            Spacer(Modifier.height(20.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(ClapiColors.SurfaceContainer)
+                                    .handPointerHover()
+                                    .clickable { state.showHelpDialog = true }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                                    .testTag("settings-help-about-button"),
+                            ) {
+                                Text(
+                                    text = Strings.openHelpAbout,
+                                    color = ClapiColors.Primary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                            }
+                        }
+                        sectionDocUrl != null -> {
+                            Spacer(Modifier.height(20.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(ClapiColors.SurfaceContainer)
+                                    .handPointerHover()
+                                    .clickable { onOpenDocsUrl(sectionDocUrl) }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                                    .testTag("settings-open-docs-button"),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Icon(
+                                        painter = painterResource(Res.drawable.ic_open_in_new),
+                                        contentDescription = null,
+                                        tint = ClapiColors.Primary,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                    Text(
+                                        text = Strings.openDocs,
+                                        color = ClapiColors.Primary,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
                 PlatformColumnVerticalScrollbar(

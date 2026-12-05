@@ -558,5 +558,7 @@
   "snackbar_moved_item": "« {name} » déplacé",
   "snackbar_moved_items": "{count} éléments déplacés",
   "snackbar_renamed_item": "« {oldName} » renommé en « {newName} »",
-  "snackbar_undo_failed": "Impossible d'annuler l'action"
+  "snackbar_undo_failed": "Impossible d'annuler l'action",
+  "open_help_about": "Ouvrir Aide et À propos",
+  "open_docs": "Ouvrir la documentation"
 }

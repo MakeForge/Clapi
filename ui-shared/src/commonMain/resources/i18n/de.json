@@ -558,5 +558,7 @@
   "snackbar_moved_item": "\"{name}\" verschoben",
   "snackbar_moved_items": "{count} Elemente verschoben",
   "snackbar_renamed_item": "\"{oldName}\" in \"{newName}\" umbenannt",
-  "snackbar_undo_failed": "Aktion konnte nicht rückgängig gemacht werden"
+  "snackbar_undo_failed": "Aktion konnte nicht rückgängig gemacht werden",
+  "open_help_about": "Hilfe & Über öffnen",
+  "open_docs": "Dokumentation öffnen"
 }

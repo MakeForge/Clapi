@@ -13,6 +13,7 @@ All notable changes to Clapi are documented here.
 
 - **Linux Startup `StackOverflowError` / `CompositionErrorContextKt` Crash**: Increased the packaged JVM thread stack size from `-Xss256k` to `-Xss1m` so Compose 1.13 + Nucleus Tao layout placement and JDK 25 `LambdaMetafactory` classfile generation no longer exhaust the `main` thread stack on Linux.
 - **Crash Dialog Restart Button**: Fixed `GlobalCrashHandler.restartApplication()` so packaged native installers (`.deb`, `.rpm`, `.dmg`, `.exe`) relaunch the native `Clapi` executable via `jpackage.app-path` / `ProcessHandle` even when started with zero CLI arguments, preserving original launch arguments and inheriting standard I/O instead of falling back to a non-existent `lib/runtime/bin/java`.
+- **Global Settings Documentation Buttons**: Kept **Open Help & About** exclusively on the **General** settings pane, replaced it with section-specific **Open Docs** buttons linking directly to the relevant documentation page on documented panes (Network, Proxy, Secrets Manager, Scripts, and MCP Server), and removed the button on settings panes without dedicated documentation (Editor, Theme, Language, and Data).
 
 ---
 
