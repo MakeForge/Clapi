@@ -1,5 +1,7 @@
 package io.github.makeforge.clapi.ui.shared.state
 
+import io.github.makeforge.clapi.core.model.ExecutionHistoryIndexEntry
+import io.github.makeforge.clapi.core.model.ExecutionHistoryPayload
 import io.github.makeforge.clapi.ui.shared.components.sidebar.NodePlacement
 import io.github.makeforge.clapi.ui.shared.components.sidebar.captureNodePlacements
 import io.github.makeforge.clapi.ui.shared.components.sidebar.reinsertNodeAt
@@ -180,6 +182,24 @@ object UndoableWorkspaceActions {
             undoLabel = Strings.resolve(lang, "undo"),
             failureMessage = Strings.resolve(lang, "snackbar_undo_failed"),
             onUndo = onUndo,
+        )
+    }
+
+    fun showDeletedExecutionHistorySnackbar(
+        state: AppState,
+        entry: ExecutionHistoryIndexEntry,
+        payload: ExecutionHistoryPayload?,
+    ) {
+        val lang = state.settings.language
+        val message = Strings.resolve(lang, "snackbar_deleted_item").replace("{name}", entry.name)
+        state.snackbar.showUndoable(
+            message = message,
+            undoLabel = Strings.resolve(lang, "undo"),
+            failureMessage = Strings.resolve(lang, "snackbar_undo_failed"),
+            onUndo = {
+                state.recordExecutionHistoryAsync(entry, payload)
+                true
+            },
         )
     }
 }

@@ -65,6 +65,7 @@ export default defineConfig({
             items: [
               { text: 'Collections & Folders', link: '/organization/workspace/collections' },
               { text: 'Request Defaults', link: '/organization/workspace/request-defaults' },
+              { text: 'Execution History', link: '/organization/workspace/execution-history' },
               { text: 'Protobuf Settings', link: '/organization/workspace/protobuf-settings' }
             ]
           },
@@ -218,6 +219,7 @@ export default defineConfig({
           items: [
             { text: 'Collections & Folders', link: '/organization/workspace/collections' },
             { text: 'Request Defaults', link: '/organization/workspace/request-defaults' },
+            { text: 'Execution History', link: '/organization/workspace/execution-history' },
             { text: 'Protobuf Settings', link: '/organization/workspace/protobuf-settings' }
           ]
         },

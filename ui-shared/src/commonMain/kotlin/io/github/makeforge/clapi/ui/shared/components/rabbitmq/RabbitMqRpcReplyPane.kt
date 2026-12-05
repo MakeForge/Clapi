@@ -24,7 +24,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.makeforge.clapi.core.model.opencollection.RabbitMqOperationMode
 import io.github.makeforge.clapi.ui.shared.components.handPointerHover
+import io.github.makeforge.clapi.ui.shared.components.history.ResponseHistoryDropdownButton
 import io.github.makeforge.clapi.ui.shared.platform.copyToClipboard
+import io.github.makeforge.clapi.ui.shared.state.AppState
 import io.github.makeforge.clapi.ui.shared.state.RequestTabState
 import io.github.makeforge.clapi.ui.shared.theme.ClapiColors
 import io.github.makeforge.clapi.ui.shared.theme.CodeFontFamily
@@ -33,7 +35,13 @@ import io.github.makeforge.clapi.ui.shared.theme.CodeFontFamily
 fun RabbitMqRpcReplyPane(
     tab: RequestTabState,
     modifier: Modifier = Modifier,
+    state: AppState? = null,
 ) {
+    val historyRequestId = if (!tab.isHistorySnapshotTab) {
+        state?.findRequestNodeForTab(tab)?.id ?: tab.id
+    } else {
+        null
+    }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -43,7 +51,16 @@ fun RabbitMqRpcReplyPane(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (tab.rabbitMqMode == RabbitMqOperationMode.PUBLISH) {
-            Text("Publish Result", color = ClapiColors.OnSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text("Publish Result", color = ClapiColors.OnSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                if (historyRequestId != null && state != null) {
+                    ResponseHistoryDropdownButton(requestId = historyRequestId, state = state)
+                }
+            }
             val res = tab.rabbitMqLastPublishResult
             if (res == null) {
                 Text("Click Publish to send a message to RabbitMQ.", color = ClapiColors.OnSurfaceDim, fontSize = 12.sp)
@@ -69,7 +86,16 @@ fun RabbitMqRpcReplyPane(
                 }
             }
         } else {
-            Text("RPC Reply", color = ClapiColors.OnSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text("RPC Reply", color = ClapiColors.OnSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                if (historyRequestId != null && state != null) {
+                    ResponseHistoryDropdownButton(requestId = historyRequestId, state = state)
+                }
+            }
             val res = tab.rabbitMqLastRpcResult
             if (res == null) {
                 Text("Click Send RPC to publish a correlated request and await a reply.", color = ClapiColors.OnSurfaceDim, fontSize = 12.sp)

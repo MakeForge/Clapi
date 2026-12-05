@@ -52,8 +52,13 @@ object TabsRepository {
      * offloading serialization and disk I/O to a background dispatcher.
      */
     fun buildSnapshot(state: AppState): JsonObject {
+        val persistableTabs = state.openTabs.filterNot { it.isHistorySnapshotTab }
+        val activeTab = state.openTabs.getOrNull(state.activeTabIndex)
+        val persistableActiveIndex = activeTab?.let { current ->
+            persistableTabs.indexOfFirst { it.id == current.id }.takeIf { it >= 0 }
+        } ?: 0
         val arr = buildJsonArray {
-            state.openTabs.forEach { tab ->
+            persistableTabs.forEach { tab ->
                 add(buildJsonObject {
                     put("id",          tab.id)
                     put("requestRef",  tab.requestRef ?: "")
@@ -145,7 +150,7 @@ object TabsRepository {
             }
         }
         return buildJsonObject {
-            put("activeIndex", state.activeTabIndex)
+            put("activeIndex", persistableActiveIndex)
             put("tabs", arr)
         }
     }

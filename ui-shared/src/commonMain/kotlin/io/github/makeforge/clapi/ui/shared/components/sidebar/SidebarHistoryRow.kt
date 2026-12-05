@@ -1,3 +1,4 @@
+// Modified by MakeForge (2026)
 package io.github.makeforge.clapi.ui.shared.components.sidebar
 
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -22,6 +23,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -29,17 +31,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
-import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.makeforge.clapi.core.model.ExecutionHistoryDetail
+import io.github.makeforge.clapi.core.model.ExecutionHistoryIndexEntry
+import io.github.makeforge.clapi.core.model.HistoryExecutionSource
+import io.github.makeforge.clapi.core.model.HistoryOutcome
 import io.github.makeforge.clapi.ui.shared.components.DenseDropdownMenuItem
 import io.github.makeforge.clapi.ui.shared.components.IconButtonWithTooltip
 import io.github.makeforge.clapi.ui.shared.components.MethodBadge
@@ -54,13 +59,15 @@ import io.github.makeforge.clapi.ui.shared.state.DeletedHistorySnapshot
 import io.github.makeforge.clapi.ui.shared.state.HistoryItem
 import io.github.makeforge.clapi.ui.shared.state.UndoableWorkspaceActions
 import io.github.makeforge.clapi.ui.shared.theme.ClapiColors
+import io.github.makeforge.clapi.ui.shared.theme.CodeFontFamily
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 
 @Composable
 @OptIn(ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class)
-internal fun HistoryRow(
+internal fun ExecutionHistoryRow(
     state: AppState,
-    item: HistoryItem,
+    entry: ExecutionHistoryIndexEntry,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -69,11 +76,29 @@ internal fun HistoryRow(
     var showMenu by remember { mutableStateOf(false) }
     val density = LocalDensity.current
     val tooltipIndentPx = with(density) { 28.dp.roundToPx() }
+    val scope = rememberCoroutineScope()
+
+    val legacyCompatibleTag = if (entry.executionId.startsWith("legacy-inline-")) {
+        "history-row-${entry.originRequestId ?: entry.executionId}"
+    } else {
+        "history-row-${entry.executionId}"
+    }
+    val legacyCompatibleActionsTag = if (entry.executionId.startsWith("legacy-inline-")) {
+        "history-actions-${entry.originRequestId ?: entry.executionId}"
+    } else {
+        "history-actions-${entry.executionId}"
+    }
 
     LaunchedEffect(isHovered) {
-        val tooltipId = "history-${item.requestId}-${item.timestamp}"
+        val tooltipId = "history-${entry.executionId}"
         if (isHovered) {
-            sharedSidebarTooltipState.onHoverEnter(tooltipId, "${item.name}  ${item.url}")
+            val statusPart = entry.statusCode?.toString() ?: entry.statusText.ifBlank { "" }
+            val detail = listOfNotNull(
+                entry.name.takeIf { it.isNotBlank() },
+                entry.sanitizedUrl.takeIf { it.isNotBlank() },
+                statusPart.takeIf { it.isNotBlank() },
+            ).joinToString("  ")
+            sharedSidebarTooltipState.onHoverEnter(tooltipId, detail)
         } else {
             sharedSidebarTooltipState.onHoverExit(tooltipId)
         }
@@ -83,11 +108,9 @@ internal fun HistoryRow(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(6.dp))
-            .background(
-                if (isHovered) ClapiColors.HoverOverlay else Color.Transparent
-            )
+            .background(if (isHovered) ClapiColors.HoverOverlay else Color.Transparent)
             .onGloballyPositioned { coordinates ->
-                if (sharedSidebarTooltipState.hoveredItemId == "history-${item.requestId}-${item.timestamp}") {
+                if (sharedSidebarTooltipState.hoveredItemId == "history-${entry.executionId}") {
                     val position = coordinates.positionInRoot()
                     sharedSidebarTooltipState.updateHoverPosition(
                         rowRootY = position.y.toInt(),
@@ -104,23 +127,40 @@ internal fun HistoryRow(
                 }
             }
             .clickable(onClick = onClick)
-            .testTag("history-row-${item.requestId}")
-            .padding(start = 28.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
+            .testTag(legacyCompatibleTag)
+            .padding(start = 28.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        MethodBadge(item.method, compact = true)
+        MethodBadge(entry.method, compact = true)
         Text(
-            text = item.name,
+            text = entry.name.ifBlank { entry.sanitizedUrl },
             style = MaterialTheme.typography.bodySmall,
             color = ClapiColors.OnSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        // M-6: Show the request timestamp so users can identify when each call was made.
+        if (entry.source != HistoryExecutionSource.UI) {
+            val sourceLabel = when (entry.source) {
+                HistoryExecutionSource.MCP -> Strings.t("history_snapshot_source_mcp")
+                HistoryExecutionSource.TEST_SUITE -> Strings.t("history_snapshot_source_suite")
+                HistoryExecutionSource.UI -> ""
+            }
+            Text(
+                text = sourceLabel,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Medium,
+                color = ClapiColors.Secondary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(ClapiColors.Secondary.copy(alpha = 0.14f))
+                    .padding(horizontal = 4.dp, vertical = 1.dp),
+            )
+        }
+        HistoryStatusPill(entry = entry)
         Text(
-            text = formatTimestamp(item.timestamp),
+            text = formatTimestamp(entry.executedAtEpochMs),
             style = MaterialTheme.typography.bodySmall,
             color = ClapiColors.OnSurfaceDim,
             fontSize = 10.sp,
@@ -129,7 +169,7 @@ internal fun HistoryRow(
             IconButtonWithTooltip(
                 onClick = { showMenu = true },
                 tooltip = Strings.t("history_actions"),
-                modifier = Modifier.size(20.dp).testTag("history-actions-${item.requestId}"),
+                modifier = Modifier.size(20.dp).testTag(legacyCompatibleActionsTag),
             ) {
                 Icon(
                     painter = painterResource(Res.drawable.ic_more_vert),
@@ -143,38 +183,119 @@ internal fun HistoryRow(
                 onDismissRequest = { showMenu = false },
             ) {
                 DenseDropdownMenuItem(
-                    text = { Text(Strings.t("open")) },
+                    text = { Text(Strings.historyOpenSnapshot) },
                     onClick = {
                         showMenu = false
                         onClick()
                     },
                 )
+                if (!entry.isAdHoc && entry.originRequestId != null) {
+                    DenseDropdownMenuItem(
+                        text = { Text(Strings.t("open_in_sidebar")) },
+                        onClick = {
+                            showMenu = false
+                            state.revealRequestInSidebar(entry.originRequestId!!)
+                        },
+                    )
+                }
                 DenseDropdownMenuItem(
-                    text = { Text(Strings.t("open_in_sidebar")) },
+                    text = { Text(Strings.historySaveToCollection) },
                     onClick = {
                         showMenu = false
-                        state.goToCollectionFromHistory(item)
-                    },
-                )
-                DenseDropdownMenuItem(
-                    text = { Text(Strings.goToFolder) },
-                    onClick = {
-                        showMenu = false
-                        state.goToCollectionFromHistory(item)
+                        scope.launch {
+                            val detail = state.executionHistoryStore.getDetail(entry.executionId)
+                                ?: ExecutionHistoryDetail(index = entry)
+                            state.saveHistorySnapshotAsNewRequest(detail)
+                        }
                     },
                 )
                 DenseDropdownMenuItem(
                     text = { Text(Strings.t("remove_from_history")) },
                     onClick = {
                         showMenu = false
-                        val snapshots = state.historyItems.mapIndexedNotNull { idx, entry ->
-                            if (entry.requestId == item.requestId) DeletedHistorySnapshot(entry, idx) else null
+                        if (entry.executionId.startsWith("legacy-inline-") && entry.originRequestId != null) {
+                            val snapshots = state.historyItems.mapIndexedNotNull { idx, item ->
+                                if (item.requestId == entry.originRequestId) DeletedHistorySnapshot(item, idx) else null
+                            }
+                            state.removeHistoryItem(entry.originRequestId!!)
+                            UndoableWorkspaceActions.showDeletedHistorySnackbar(state, snapshots)
+                        } else {
+                            scope.launch {
+                                val detail = state.executionHistoryStore.getDetail(entry.executionId)
+                                state.deleteExecutionHistoryEntry(entry.executionId)
+                                UndoableWorkspaceActions.showDeletedExecutionHistorySnackbar(
+                                    state = state,
+                                    entry = entry,
+                                    payload = detail?.payload,
+                                )
+                            }
                         }
-                        state.removeHistoryItem(item.requestId)
-                        UndoableWorkspaceActions.showDeletedHistorySnackbar(state, snapshots)
                     },
                 )
             }
         }
     }
+}
+
+@Composable
+internal fun HistoryStatusPill(
+    entry: ExecutionHistoryIndexEntry,
+    modifier: Modifier = Modifier,
+) {
+    val label = when {
+        entry.outcome == HistoryOutcome.CANCELLED -> "CAN"
+        entry.outcome == HistoryOutcome.NETWORK_ERROR -> "ERR"
+        entry.statusCode != null -> entry.statusCode.toString()
+        else -> return
+    }
+    val color = historyOutcomeColor(entry.outcome)
+    Text(
+        text = label,
+        fontSize = 9.sp,
+        fontWeight = FontWeight.Bold,
+        fontFamily = CodeFontFamily,
+        color = color,
+        modifier = modifier
+            .clip(RoundedCornerShape(3.dp))
+            .background(color.copy(alpha = 0.14f))
+            .padding(horizontal = 4.dp, vertical = 1.dp),
+    )
+}
+
+@Composable
+internal fun historyOutcomeColor(outcome: HistoryOutcome): Color = when (outcome) {
+    HistoryOutcome.SUCCESS -> ClapiColors.StatusSuccess
+    HistoryOutcome.REDIRECT -> ClapiColors.StatusWarning
+    HistoryOutcome.CLIENT_ERROR -> ClapiColors.StatusWarning
+    HistoryOutcome.SERVER_ERROR -> ClapiColors.Error
+    HistoryOutcome.NETWORK_ERROR -> ClapiColors.Error
+    HistoryOutcome.CANCELLED -> ClapiColors.OnSurfaceDim
+}
+
+/** Legacy row composable retained for backward compatibility with existing sidebar callers. */
+@Composable
+internal fun HistoryRow(
+    state: AppState,
+    item: HistoryItem,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val bridged = remember(item) {
+        ExecutionHistoryIndexEntry(
+            executionId = "legacy-inline-${item.requestId}-${item.timestamp}",
+            originRequestId = item.requestId,
+            isAdHoc = false,
+            collectionId = item.collectionId,
+            folderPath = item.folderPath,
+            source = HistoryExecutionSource.UI,
+            method = item.method,
+            name = item.name,
+            sanitizedUrl = item.url,
+            executedAtEpochMs = item.timestamp,
+            statusCode = null,
+            outcome = HistoryOutcome.SUCCESS,
+            hasPayload = false,
+        )
+    }
+    ExecutionHistoryRow(state = state, entry = bridged, onClick = onClick, modifier = modifier)
 }

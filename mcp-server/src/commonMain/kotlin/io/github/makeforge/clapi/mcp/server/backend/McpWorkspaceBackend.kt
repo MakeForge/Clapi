@@ -364,6 +364,7 @@ data class ExecutionSnapshot(
     val assertions: List<AssertionResult> = emptyList(),
     val scriptLogs: List<String> = emptyList(),
     val scriptError: String? = null,
+    val executionId: String? = null,
 )
 
 @Serializable
@@ -385,6 +386,7 @@ data class ExecutionResultDto(
     val _binary: Boolean = false,
     val _totalBytes: Long = 0,
     val _hint: String? = null,
+    val executionId: String? = null,
 )
 
 @Serializable
@@ -564,6 +566,126 @@ data class GitSyncInput(
     val commitMessage: String? = null,
 )
 
+@Serializable
+data class ListHistoryInput(
+    val collection: String? = null,
+    val requestId: String? = null,
+    val kind: String? = null,
+    val method: String? = null,
+    val statusCategory: String? = null,
+    val statusCode: Int? = null,
+    val source: String? = null,
+    val query: String? = null,
+    val sinceEpochMs: Long? = null,
+    val untilEpochMs: Long? = null,
+    val limit: Int = 25,
+    val offset: Int = 0,
+)
+
+@Serializable
+data class InspectHistoryInput(
+    val executionId: String,
+    val jsonPath: String? = null,
+    val byteOffset: Int = 0,
+    val maxBodyLength: Int = DEFAULT_MAX_BODY_LENGTH,
+)
+
+@Serializable
+data class HistorySummaryDto(
+    val executionId: String,
+    val originRequestId: String? = null,
+    val isAdHoc: Boolean = false,
+    val collectionId: String? = null,
+    val collectionName: String? = null,
+    val slashPath: String? = null,
+    val source: String = "ui",
+    val kind: String = "http",
+    val method: String = "GET",
+    val operationLabel: String? = null,
+    val name: String,
+    val sanitizedUrl: String,
+    val executedAtEpochMs: Long,
+    val statusCode: Int? = null,
+    val statusText: String = "",
+    val outcome: String = "success",
+    val durationMs: Long = 0L,
+    val responseSizeBytes: Long = 0L,
+    val contentType: String? = null,
+    val assertionTotal: Int = 0,
+    val assertionPassed: Int = 0,
+    val hasPayload: Boolean = false,
+    val payloadTruncated: Boolean = false,
+    val responseBinary: Boolean = false,
+)
+
+@Serializable
+data class HistoryListResultDto(
+    val totalCount: Int,
+    val returnedCount: Int,
+    val offset: Int,
+    val limit: Int,
+    val hasMore: Boolean,
+    val entries: List<HistorySummaryDto> = emptyList(),
+)
+
+@Serializable
+data class HistoryRequestSnapshotDto(
+    val url: String,
+    val method: String = "GET",
+    val kind: String = "http",
+    val queryParams: List<SanitizedKeyValueDto> = emptyList(),
+    val headers: List<SanitizedKeyValueDto> = emptyList(),
+    val authType: String = "NONE",
+    val authSummary: String? = null,
+    val bodyType: String = "NONE",
+    val bodyPreview: String = "",
+    val bodyOriginalBytes: Long = 0L,
+    val bodyTruncated: Boolean = false,
+    val protocolExtras: Map<String, String> = emptyMap(),
+)
+
+@Serializable
+data class HistoryResponseSnapshotDto(
+    val statusCode: Int? = null,
+    val statusText: String = "",
+    val errorMessage: String? = null,
+    val contentType: String? = null,
+    val headers: List<SanitizedKeyValueDto> = emptyList(),
+    val bodyPreview: String = "",
+    val jsonPath: String? = null,
+    val byteOffset: Int = 0,
+    val returnedBytes: Int = 0,
+    val storedBytes: Int = 0,
+    val originalBytes: Long = 0L,
+    val storedTruncated: Boolean = false,
+    val previewTruncated: Boolean = false,
+    val hasMore: Boolean = false,
+    val binary: Boolean = false,
+    val metrics: ResponseMetrics = ResponseMetrics(statusCode = 0, responseTimeMs = 0L, responseSizeBytes = 0L),
+    val assertions: List<AssertionResult> = emptyList(),
+    val scriptLogs: List<String> = emptyList(),
+    val scriptError: String? = null,
+)
+
+@Serializable
+data class HistoryInspectResultDto(
+    val executionId: String,
+    val originRequestId: String? = null,
+    val isAdHoc: Boolean = false,
+    val collectionId: String? = null,
+    val collectionName: String? = null,
+    val slashPath: String? = null,
+    val source: String = "ui",
+    val kind: String = "http",
+    val method: String = "GET",
+    val name: String,
+    val executedAtEpochMs: Long,
+    val hasPayload: Boolean = false,
+    val payloadUnavailableReason: String? = null,
+    val request: HistoryRequestSnapshotDto? = null,
+    val response: HistoryResponseSnapshotDto? = null,
+)
+
 // ── Backend Interface ────────────────────────────────────────────────────
 
 interface McpWorkspaceBackend {
@@ -602,4 +724,7 @@ interface McpWorkspaceBackend {
     suspend fun gitSync(input: GitSyncInput): GitSyncResultDto
 
     suspend fun getConsoleLogs(limit: Int = 100): List<SanitizedConsoleEntryDto>
+
+    suspend fun listHistory(input: ListHistoryInput = ListHistoryInput()): HistoryListResultDto
+    suspend fun inspectHistory(input: InspectHistoryInput): HistoryInspectResultDto
 }

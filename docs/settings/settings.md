@@ -37,3 +37,9 @@ Access the settings modal by clicking the gear icon in the top toolbar or pressi
 ### 3. SSL / TLS Certificates
 - **Validate SSL Certificates**: Toggle strict certificate checking (useful when testing against self-signed local services).
 - **Custom CA Certificates**: Add custom root Certificate Authority `.pem` or `.crt` files.
+
+### 4. Data & Request Execution History
+- **Live Footprint Summary**: Displays current retained entry count, resident memory usage, and local disk footprint.
+- **Capture Response Bodies**: Toggle whether bounded text response bodies are stored alongside execution metadata (default: enabled).
+- **Retention Limits**: Configure **Max total history entries** (`50–5,000`, default `500`), **Max entries per request** (`5–500`, default `50`), **Max stored body size** (`16–4,096 KB`, default `256 KB`), **Max memory budget** (`5–256 MB`, default `25 MB`), and **Max local disk storage** (`10–1,024 MB`, default `100 MB`).
+- **Clear History & Logs**: Immediately reclaim memory and local disk space by clearing execution history or console logs. See [Request Execution History](/organization/workspace/execution-history) for eviction and secret-redaction details.

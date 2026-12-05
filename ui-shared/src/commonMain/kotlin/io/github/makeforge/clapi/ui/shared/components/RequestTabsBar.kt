@@ -81,6 +81,7 @@ import io.github.makeforge.clapi.ui.shared.generated.resources.Res
 import io.github.makeforge.clapi.ui.shared.generated.resources.ic_article
 import io.github.makeforge.clapi.ui.shared.generated.resources.ic_close
 import io.github.makeforge.clapi.ui.shared.generated.resources.ic_folder
+import io.github.makeforge.clapi.ui.shared.generated.resources.ic_history
 import io.github.makeforge.clapi.ui.shared.generated.resources.ic_help_outline
 import io.github.makeforge.clapi.ui.shared.generated.resources.ic_public
 import io.github.makeforge.clapi.ui.shared.generated.resources.ic_settings
@@ -437,13 +438,19 @@ private fun RequestTabChip(
                     val hasModifier = event.keyboardModifiers.isCtrlPressed ||
                         event.keyboardModifiers.isMetaPressed ||
                         event.keyboardModifiers.isShiftPressed
-                    if (!hasModifier && isPointerDoubleClick("tab-${tab.id}", event)) {
+                    if (!hasModifier && !tab.isHistorySnapshotTab && isPointerDoubleClick("tab-${tab.id}", event)) {
                         startInlineRename()
                     }
                 }
             }
             .then(if (isDragged) Modifier.testTag("tab-chip-dragged-${tab.id}") else Modifier)
-            .testTag("tab-chip-${tab.id}"),
+            .then(
+                if (tab.isHistorySnapshotTab && tab.historyExecutionId != null) {
+                    Modifier.testTag("tab-history-${tab.historyExecutionId}")
+                } else {
+                    Modifier.testTag("tab-chip-${tab.id}")
+                }
+            ),
     ) {
         // Tab label row
         Row(
@@ -453,6 +460,14 @@ private fun RequestTabChip(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+            if (tab.isHistorySnapshotTab) {
+                Icon(
+                    painter = painterResource(Res.drawable.ic_history),
+                    contentDescription = Strings.historySnapshotTitle,
+                    tint = ClapiColors.Primary,
+                    modifier = Modifier.size(13.dp),
+                )
+            }
             if (tab.kind == RequestKind.MCP) {
                 McpMethodBadge(compact = true, modifier = Modifier.testTag("tab-mcp-badge-${tab.id}"))
             } else if (tab.kind == RequestKind.GRPC) {
@@ -553,8 +568,14 @@ private fun RequestTabChip(
                         .testTag("tab-rename-save-${tab.id}"),
                 )
             } else {
+                val tabLabel = if (tab.isHistorySnapshotTab) {
+                    val ts = tab.historyExecutedAtEpochMs?.let { " · ${io.github.makeforge.clapi.ui.shared.platform.formatTimestamp(it)}" }.orEmpty()
+                    "${tab.name}$ts"
+                } else {
+                    tab.name + if (tab.isDirty) " *" else ""
+                }
                 Text(
-                    text = tab.name + if (tab.isDirty) " *" else "",
+                    text = tabLabel,
                     color = if (isActive) ClapiColors.OnSurface else ClapiColors.OnSurfaceVariant,
                     fontSize = 12.sp,
                     fontWeight = if (isActive) FontWeight.Medium else FontWeight.Normal,

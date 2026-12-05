@@ -262,6 +262,17 @@ object Strings {
     val settingsSnackbarAutoDismissDesc: String @Composable @ReadOnlyComposable get() = t("settings_snackbar_auto_dismiss_desc")
     val openHelpAbout: String @Composable @ReadOnlyComposable get() = t("open_help_about")
     val openDocs: String @Composable @ReadOnlyComposable get() = t("open_docs")
+    val historyToday: String @Composable @ReadOnlyComposable get() = t("history_today")
+    val historyYesterday: String @Composable @ReadOnlyComposable get() = t("history_yesterday")
+    val historyRequestTooltip: String @Composable @ReadOnlyComposable get() = t("history_request_tooltip")
+    val historyEmptyForRequest: String @Composable @ReadOnlyComposable get() = t("history_empty_for_request")
+    val historyClearRequest: String @Composable @ReadOnlyComposable get() = t("history_clear_request")
+    val historyOpenSnapshot: String @Composable @ReadOnlyComposable get() = t("history_open_snapshot")
+    val historySaveToCollection: String @Composable @ReadOnlyComposable get() = t("history_save_to_collection")
+    val historySnapshotTitle: String @Composable @ReadOnlyComposable get() = t("history_snapshot_title")
+    val historySnapshotRestore: String @Composable @ReadOnlyComposable get() = t("history_snapshot_restore")
+    val historySnapshotSaveNew: String @Composable @ReadOnlyComposable get() = t("history_snapshot_save_new")
+    val historySnapshotResend: String @Composable @ReadOnlyComposable get() = t("history_snapshot_resend")
 
     @Composable
     @ReadOnlyComposable

@@ -146,8 +146,48 @@ fun executeRabbitMqPublishTab(scope: CoroutineScope, state: AppState, tab: Reque
                     }
                 )
             }
+            val publishBody = """{"confirmed":${result.confirmed},"exchange":"${result.exchange}","routingKey":"${result.routingKey}"}"""
+            val publishStatus = if (result.isSuccess) 200 else 500
+            val (idx, pay) = HistoryCaptureHelper.captureFromTab(
+                state = state,
+                tab = tab,
+                resolvedUrl = "amqp://${tab.rabbitMqConnection.host}:${tab.rabbitMqConnection.port ?: 5672}${tab.rabbitMqConnection.vhost}",
+                sentBodyText = tab.bodyContent.takeIf { it.isNotEmpty() },
+                protocolExtras = mapOf(
+                    "mode" to "publish",
+                    "exchange" to result.exchange,
+                    "routingKey" to result.routingKey,
+                ),
+                operationLabel = "PUB ${result.routingKey.ifBlank { result.exchange }}",
+                response = io.github.makeforge.clapi.core.model.ResponseDefinition(
+                    requestId = tab.id,
+                    statusCode = publishStatus,
+                    statusText = if (result.isSuccess) "Published" else (tab.rabbitMqError ?: "Publish Failed"),
+                    headers = emptyList(),
+                    cookies = emptyList(),
+                    bodyText = publishBody,
+                    contentType = "application/json",
+                    executedAtEpochMillis = io.github.makeforge.clapi.ui.shared.platform.currentTimeMillis(),
+                    metrics = io.github.makeforge.clapi.core.model.ResponseMetrics(
+                        statusCode = publishStatus,
+                        responseTimeMs = result.elapsedMs,
+                        responseSizeBytes = publishBody.encodeToByteArray().size.toLong(),
+                    ),
+                ),
+                errorMessage = if (!result.isSuccess) tab.rabbitMqError else null,
+                assertions = tab.testResults.toList(),
+            )
+            state.recordExecutionHistory(idx, pay)
         } catch (e: Exception) {
             tab.rabbitMqError = e.message ?: "RabbitMQ publish error"
+            val (idx, pay) = HistoryCaptureHelper.captureFromTab(
+                state = state,
+                tab = tab,
+                resolvedUrl = "amqp://${tab.rabbitMqConnection.host}:${tab.rabbitMqConnection.port ?: 5672}${tab.rabbitMqConnection.vhost}",
+                operationLabel = "PUB",
+                errorMessage = tab.rabbitMqError,
+            )
+            state.recordExecutionHistoryAsync(idx, pay)
         } finally {
             tab.rabbitMqIsExecuting = false
         }
@@ -205,8 +245,50 @@ fun executeRabbitMqRpcTab(scope: CoroutineScope, state: AppState, tab: RequestTa
                     }
                 )
             }
+            val rpcStatus = if (result.isSuccess) 200 else if (result.timedOut) 504 else 500
+            val rpcReplyText = result.reply?.payloadText.orEmpty()
+            val (idx, pay) = HistoryCaptureHelper.captureFromTab(
+                state = state,
+                tab = tab,
+                resolvedUrl = "amqp://${tab.rabbitMqConnection.host}:${tab.rabbitMqConnection.port ?: 5672}${tab.rabbitMqConnection.vhost}",
+                sentBodyText = tab.bodyContent.takeIf { it.isNotEmpty() },
+                protocolExtras = mapOf(
+                    "mode" to "rpc",
+                    "exchange" to tab.rabbitMqExchange.name,
+                    "routingKey" to tab.rabbitMqRoutingKey,
+                ),
+                operationLabel = "RPC ${tab.rabbitMqRoutingKey.ifBlank { tab.rabbitMqQueue.name }}",
+                response = io.github.makeforge.clapi.core.model.ResponseDefinition(
+                    requestId = tab.id,
+                    statusCode = rpcStatus,
+                    statusText = if (result.isSuccess) "OK" else (tab.rabbitMqError ?: "RPC Failed"),
+                    headers = result.reply?.headers.orEmpty().map { (k, v) ->
+                        io.github.makeforge.clapi.core.model.KeyValueEntry(k, v)
+                    },
+                    cookies = emptyList(),
+                    bodyText = rpcReplyText,
+                    contentType = result.reply?.contentType ?: "text/plain",
+                    executedAtEpochMillis = io.github.makeforge.clapi.ui.shared.platform.currentTimeMillis(),
+                    metrics = io.github.makeforge.clapi.core.model.ResponseMetrics(
+                        statusCode = rpcStatus,
+                        responseTimeMs = result.elapsedMs,
+                        responseSizeBytes = rpcReplyText.encodeToByteArray().size.toLong(),
+                    ),
+                ),
+                errorMessage = if (!result.isSuccess) tab.rabbitMqError else null,
+                assertions = tab.testResults.toList(),
+            )
+            state.recordExecutionHistory(idx, pay)
         } catch (e: Exception) {
             tab.rabbitMqError = e.message ?: "RabbitMQ RPC error"
+            val (idx, pay) = HistoryCaptureHelper.captureFromTab(
+                state = state,
+                tab = tab,
+                resolvedUrl = "amqp://${tab.rabbitMqConnection.host}:${tab.rabbitMqConnection.port ?: 5672}${tab.rabbitMqConnection.vhost}",
+                operationLabel = "RPC",
+                errorMessage = tab.rabbitMqError,
+            )
+            state.recordExecutionHistoryAsync(idx, pay)
         } finally {
             tab.rabbitMqIsExecuting = false
         }

@@ -69,6 +69,8 @@ If a slash path matches multiple items with the same name, Clapi returns a disam
 | `clapi://environments` | Active environment selection, sanitized global variables, and environment list with `extends` inheritance links. |
 | `clapi://environments/{envName}` | Effective variable projection for an environment (including inherited/overridden indicators and external secret declarations) with all secrets masked. |
 | `clapi://responses/{requestId}/latest` | Latest cached execution response snapshot (sanitized headers, budgeted body preview, timing metrics, and test assertion results). |
+| `clapi://history` | Newest-first summary list of the 25 most recent sanitized request executions across UI, test suite, and MCP runs. |
+| `clapi://history/{executionId}` | Full sanitized sent-request and budgeted response snapshot for a specific historical `executionId`. |
 | `clapi://logs/console` | Recent sanitized pre-request and post-request script console output and execution diagnostics. |
 
 ## 4. Available MCP Tools
@@ -91,10 +93,14 @@ If a slash path matches multiple items with the same name, Clapi returns a disam
 - **`clapi_set_variable`**: Create, update, or delete a variable across `global`, `environment`, `collection`, or `folder` scopes with explicit `kind` (`regular`, `secret`, `dynamic`) and `variableType` (`string`, `number`, `boolean`, `object`), including JavaScript generator scripts and parameters for dynamic variables.
 
 ### Execution, Test Suites & Response Inspection
-- **`clapi_execute_request`**: Execute an HTTP, gRPC, GraphQL, or RabbitMQ (`publish` / `rpc`) request with optional `environmentName`, `transientVariables`, and `maxBodyLength` (default `4096` bytes).
+- **`clapi_execute_request`**: Execute an HTTP, gRPC, GraphQL, or RabbitMQ (`publish` / `rpc`) request with optional `environmentName`, `transientVariables`, and `maxBodyLength` (default `4096` bytes). Returns the recorded `executionId` alongside status, metrics, headers, and preview.
 - **`clapi_subscribe_rabbitmq`**: Perform a bounded RabbitMQ subscription on a saved Subscribe request, collecting up to `maxMessages` (`1..100`) within `timeoutMs` (`250..30000`), then cleanly unsubscribing and returning secret-scrubbed messages.
 - **`clapi_inspect_response`**: Query the cached sanitized response of a previously executed request using `jsonPath` (e.g., `$.data.items[0].id`, `$.users[*]`) and/or UTF-8 `byteOffset` and `length` slicing without re-executing the network request.
 - **`clapi_run_test_suite`**: Sequentially execute all requests in a collection or folder (including RabbitMQ Publish & RPC; indefinite RabbitMQ Subscribe items are skipped) and return the aggregated test assertion pass/fail report.
+
+### Execution History (Read-Only)
+- **`clapi_list_history`**: List and filter past request executions newest-first across UI, test suite, and MCP runs (`collection`, `requestId` UUID or slash path, `kind`, `method`, `statusCategory` [`2xx`/`3xx`/`4xx`/`5xx`/`error`/`network_error`/`cancelled`], `statusCode`, `source`, `query`, `sinceEpochMs`, `untilEpochMs`, `limit` default `25` max `100`, `offset`).
+- **`clapi_inspect_history`**: Retrieve the full sanitized sent-request snapshot, response headers, budgeted response body (with optional `jsonPath`, `byteOffset`, and `maxBodyLength` clamped `256..65536`), timing metrics, and test assertion results for a specific `executionId`.
 
 ### Specification Import, Export & Git Sync
 - **`clapi_import_specification`**: Import OpenAPI 3.0+, OpenCollection 1.0.0 (YAML/JSON), or Insomnia v4/v5 specifications from `rawContent` or `filePath`.

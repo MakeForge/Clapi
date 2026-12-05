@@ -65,6 +65,7 @@ fun sendRequest(
     },
     secretResolutionService: SecretResolutionService = SharedExecutionClients.secretResolutionService,
     processEnvProvider: (String) -> String? = ::getEnvironmentVariable,
+    source: HistoryExecutionSource = HistoryExecutionSource.UI,
 ) {
     sendRequestInternal(
         scope = scope,
@@ -76,6 +77,7 @@ fun sendRequest(
         grpcClientFactory = grpcClientFactory,
         secretResolutionService = secretResolutionService,
         processEnvProvider = processEnvProvider,
+        source = source,
     )
 }
 
@@ -93,6 +95,7 @@ internal fun sendRequestInternal(
     },
     secretResolutionService: SecretResolutionService = SharedExecutionClients.secretResolutionService,
     processEnvProvider: (String) -> String? = ::getEnvironmentVariable,
+    source: HistoryExecutionSource = HistoryExecutionSource.UI,
 ) {
     if (tab.kind == RequestKind.GRPC) {
         sendGrpcRequestInternal(
@@ -373,15 +376,11 @@ internal fun sendRequestInternal(
                 retryPolicy,
             )
 
+            val execStartMs = io.github.makeforge.clapi.ui.shared.platform.currentTimeMillis()
+            var recordedHistory = false
             client.execute(request, effectiveVariableLayers).collect { event ->
                 when (event) {
                     is NetworkEvent.Started -> {
-                        state.recordHistory(
-                            requestId = tab.id,
-                            method = tab.method,
-                            name = tab.name,
-                            url = tab.url,
-                        )
                         state.logNetworkEvent("Request started", LogLevel.INFO)
                     }
                     is NetworkEvent.RetryScheduled -> {
@@ -436,19 +435,64 @@ internal fun sendRequestInternal(
                             secretResolutionService = secretResolutionService,
                             processEnvProvider = processEnvProvider,
                         )
+                        val (idx, pay) = HistoryCaptureHelper.captureFromTab(
+                            state = state,
+                            tab = tab,
+                            resolvedUrl = effectiveUrl,
+                            sentHeaders = effectiveHeaders,
+                            sentBodyText = effectiveBodyContent,
+                            response = resp,
+                            assertions = tab.testResults.toList(),
+                            source = source,
+                            resolvedSecrets = resolvedSecrets,
+                        )
+                        state.recordExecutionHistory(idx, pay)
+                        recordedHistory = true
                     }
                     is NetworkEvent.Failure -> {
-                        tab.lastError = event.error.message ?: "Unknown error"
+                        val errMsg = event.error.message ?: "Unknown error"
+                        tab.lastError = errMsg
                         state.logNetworkEvent("✗ ${event.error.message}", LogLevel.ERROR)
+                        val elapsed = (io.github.makeforge.clapi.ui.shared.platform.currentTimeMillis() - execStartMs).coerceAtLeast(0L)
+                        val (idx, pay) = HistoryCaptureHelper.captureFromTab(
+                            state = state,
+                            tab = tab,
+                            resolvedUrl = effectiveUrl,
+                            sentHeaders = effectiveHeaders,
+                            sentBodyText = effectiveBodyContent,
+                            errorMessage = errMsg,
+                            durationMs = elapsed,
+                            source = source,
+                            resolvedSecrets = resolvedSecrets,
+                        )
+                        state.recordExecutionHistory(idx, pay)
+                        recordedHistory = true
                     }
                 }
             }
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) {
                 state.log("Request cancelled", LogLevel.WARNING)
+                val (idx, pay) = HistoryCaptureHelper.captureFromTab(
+                    state = state,
+                    tab = tab,
+                    resolvedUrl = tab.url,
+                    cancelled = true,
+                    source = source,
+                )
+                state.recordExecutionHistoryAsync(idx, pay)
             } else {
-                tab.lastError = e.message ?: "Unknown error"
-                state.log("✗ ${e.message ?: "Unknown error"}", LogLevel.ERROR)
+                val errMsg = e.message ?: "Unknown error"
+                tab.lastError = errMsg
+                state.log("✗ $errMsg", LogLevel.ERROR)
+                val (idx, pay) = HistoryCaptureHelper.captureFromTab(
+                    state = state,
+                    tab = tab,
+                    resolvedUrl = tab.url,
+                    errorMessage = errMsg,
+                    source = source,
+                )
+                state.recordExecutionHistoryAsync(idx, pay)
             }
             } finally {
                 tab.isLoading = false

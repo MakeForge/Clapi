@@ -1,5 +1,6 @@
 package io.github.makeforge.clapi.mcp.server.security
 
+import io.github.makeforge.clapi.core.model.HistorySecretScrubber
 import io.github.makeforge.clapi.core.model.KeyValueEntry
 import io.github.makeforge.clapi.core.model.opencollection.ApiKeyPlacement
 import io.github.makeforge.clapi.core.model.opencollection.AuthApiKey
@@ -57,37 +58,15 @@ import java.util.Base64
  */
 object SecretSanitizer {
 
-    const val MIN_SCRUB_SECRET_LENGTH = 4
+    const val MIN_SCRUB_SECRET_LENGTH = HistorySecretScrubber.MIN_SCRUB_SECRET_LENGTH
 
-    val SENSITIVE_HEADER_NAMES: Set<String> = setOf(
-        "authorization",
-        "proxy-authorization",
-        "x-api-key",
-        "api-key",
-        "token",
-        "cookie",
-        "set-cookie",
-        "x-auth-token",
-    )
-
-    private val AUTH_SCHEME_PREFIXES = listOf("Bearer ", "Basic ", "Digest ", "Token ")
+    val SENSITIVE_HEADER_NAMES: Set<String> = HistorySecretScrubber.SENSITIVE_HEADER_NAMES
 
     fun isSensitiveHeader(headerName: String): Boolean =
-        headerName.trim().lowercase() in SENSITIVE_HEADER_NAMES
+        HistorySecretScrubber.isSensitiveHeader(headerName)
 
-    fun maskHeaderValue(headerName: String, rawValue: String, isSecretFlagged: Boolean = false): String {
-        if (!isSecretFlagged && !isSensitiveHeader(headerName)) {
-            return rawValue
-        }
-        val trimmed = rawValue.trim()
-        for (prefix in AUTH_SCHEME_PREFIXES) {
-            if (trimmed.startsWith(prefix, ignoreCase = true)) {
-                val canonicalPrefix = trimmed.substring(0, prefix.length)
-                return "$canonicalPrefix$MASKED_SECRET_PLACEHOLDER"
-            }
-        }
-        return MASKED_SECRET_PLACEHOLDER
-    }
+    fun maskHeaderValue(headerName: String, rawValue: String, isSecretFlagged: Boolean = false): String =
+        HistorySecretScrubber.maskHeaderValue(headerName, rawValue, isSecretFlagged)
 
     fun sanitizeHeader(
         key: String,
@@ -388,51 +367,16 @@ object SecretSanitizer {
     fun expandScrubCandidates(
         rawSecrets: Iterable<String>,
         basicAuthPairs: Iterable<Pair<String, String>> = emptyList(),
-    ): List<String> {
-        val candidates = mutableSetOf<String>()
-        for (secret in rawSecrets) {
-            val trimmed = secret.trim()
-            if (trimmed.length >= MIN_SCRUB_SECRET_LENGTH && trimmed != MASKED_SECRET_PLACEHOLDER) {
-                candidates.add(trimmed)
-                runCatching {
-                    val urlEncoded = URLEncoder.encode(trimmed, StandardCharsets.UTF_8.name())
-                    if (urlEncoded.length >= MIN_SCRUB_SECRET_LENGTH) {
-                        candidates.add(urlEncoded)
-                    }
-                }
-            }
-        }
-        for ((user, pass) in basicAuthPairs) {
-            if (pass.trim().length >= MIN_SCRUB_SECRET_LENGTH && pass.trim() != MASKED_SECRET_PLACEHOLDER) {
-                val encoded = Base64.getEncoder()
-                    .encodeToString("$user:$pass".toByteArray(StandardCharsets.UTF_8))
-                if (encoded.length >= MIN_SCRUB_SECRET_LENGTH) {
-                    candidates.add(encoded)
-                }
-            }
-        }
-        return candidates.sortedByDescending { it.length }
-    }
+    ): List<String> = HistorySecretScrubber.expandScrubCandidates(rawSecrets, basicAuthPairs)
 
     /**
      * Replaces every occurrence of any known secret (length ≥ 4) in [text] with `"[REDACTED_SECRET]"`.
      */
-    fun scrubText(text: String, knownSecrets: Iterable<String>): String {
-        if (text.isEmpty()) return text
-        val candidates = expandScrubCandidates(knownSecrets)
-        return scrubTextWithExpandedCandidates(text, candidates)
-    }
+    fun scrubText(text: String, knownSecrets: Iterable<String>): String =
+        HistorySecretScrubber.scrubText(text, knownSecrets)
 
-    private fun scrubTextWithExpandedCandidates(text: String, candidates: List<String>): String {
-        if (text.isEmpty() || candidates.isEmpty()) return text
-        var result = text
-        for (secret in candidates) {
-            if (result.contains(secret)) {
-                result = result.replace(secret, REDACTED_SECRET_PLACEHOLDER)
-            }
-        }
-        return result
-    }
+    private fun scrubTextWithExpandedCandidates(text: String, candidates: List<String>): String =
+        HistorySecretScrubber.scrubTextWithExpandedCandidates(text, candidates)
 
     fun sanitizeExecutionSnapshot(
         snapshot: ExecutionSnapshot,

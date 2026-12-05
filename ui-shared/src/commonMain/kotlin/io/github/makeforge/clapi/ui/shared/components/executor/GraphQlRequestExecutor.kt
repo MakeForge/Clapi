@@ -320,15 +320,10 @@ internal fun sendGraphQlRequestInternal(
                 retryPolicy,
             )
 
+            val execStartMs = io.github.makeforge.clapi.ui.shared.platform.currentTimeMillis()
             client.execute(request, effectiveVariableLayers).collect { event ->
                 when (event) {
                     is NetworkEvent.Started -> {
-                        state.recordHistory(
-                            requestId = tab.id,
-                            method = effectiveMethod,
-                            name = tab.name,
-                            url = tab.url,
-                        )
                         state.logNetworkEvent("Request started", LogLevel.INFO)
                     }
                     is NetworkEvent.RetryScheduled -> {
@@ -384,20 +379,65 @@ internal fun sendGraphQlRequestInternal(
                             secretResolutionService = secretResolutionService,
                             processEnvProvider = processEnvProvider,
                         )
+                        val (idx, pay) = HistoryCaptureHelper.captureFromTab(
+                            state = state,
+                            tab = tab,
+                            resolvedUrl = effectiveUrl,
+                            sentHeaders = effectiveHeaders,
+                            sentBodyType = io.github.makeforge.clapi.core.model.BodyType.GRAPHQL,
+                            sentBodyText = effectiveQuery,
+                            protocolExtras = buildMap<String, String> {
+                                tab.effectiveGraphQlVariables.takeIf { it.isNotBlank() }?.let { put("variablesJson", it) }
+                            },
+                            operationLabel = tab.activeGraphQLVariant?.title?.takeIf { it.isNotBlank() },
+                            response = resp,
+                            assertions = tab.testResults.toList(),
+                            resolvedSecrets = resolvedSecrets,
+                        )
+                        state.recordExecutionHistory(idx, pay)
                     }
                     is NetworkEvent.Failure -> {
                         val message = event.error.message ?: "Unknown error"
                         tab.lastError = message
                         state.logNetworkEvent("✗ Network error: $message", LogLevel.ERROR)
+                        val elapsed = (io.github.makeforge.clapi.ui.shared.platform.currentTimeMillis() - execStartMs).coerceAtLeast(0L)
+                        val (idx, pay) = HistoryCaptureHelper.captureFromTab(
+                            state = state,
+                            tab = tab,
+                            resolvedUrl = effectiveUrl,
+                            sentHeaders = effectiveHeaders,
+                            sentBodyType = io.github.makeforge.clapi.core.model.BodyType.GRAPHQL,
+                            sentBodyText = effectiveQuery,
+                            errorMessage = message,
+                            durationMs = elapsed,
+                            resolvedSecrets = resolvedSecrets,
+                        )
+                        state.recordExecutionHistory(idx, pay)
                     }
                     else -> {}
                 }
             }
         } catch (e: Exception) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
+            if (e is kotlinx.coroutines.CancellationException) {
+                val (idx, pay) = HistoryCaptureHelper.captureFromTab(
+                    state = state,
+                    tab = tab,
+                    resolvedUrl = tab.url,
+                    cancelled = true,
+                )
+                state.recordExecutionHistoryAsync(idx, pay)
+                throw e
+            }
             val message = e.message ?: "Request failed"
             tab.lastError = message
             state.logNetworkEvent("✗ Error: $message", LogLevel.ERROR)
+            val (idx, pay) = HistoryCaptureHelper.captureFromTab(
+                state = state,
+                tab = tab,
+                resolvedUrl = tab.url,
+                errorMessage = message,
+            )
+            state.recordExecutionHistoryAsync(idx, pay)
             } finally {
                 tab.isLoading = false
                 tab.currentJob = null

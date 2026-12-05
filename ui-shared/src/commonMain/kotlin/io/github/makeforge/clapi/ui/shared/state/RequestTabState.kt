@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import io.github.makeforge.clapi.core.model.AuthType
 import io.github.makeforge.clapi.core.model.BodyType
+import io.github.makeforge.clapi.core.model.ExecutionHistoryDetail
 import io.github.makeforge.clapi.core.model.HttpMethodType
 import io.github.makeforge.clapi.core.model.McpConnectionConfig
 import io.github.makeforge.clapi.core.model.RequestKind
@@ -61,6 +62,14 @@ class RequestTabState(
     var collectionName by mutableStateOf(collectionName)
     var collectionId by mutableStateOf(collectionId)
     var folderPath by mutableStateOf(folderPath)
+
+    // ── Read-only History Snapshot tab state (detached from live request tabs) ──
+    var isHistorySnapshotTab by mutableStateOf(false)
+    var historyExecutionId by mutableStateOf<String?>(null)
+    var historySnapshotDetail by mutableStateOf<ExecutionHistoryDetail?>(null)
+    var historySnapshotLoading by mutableStateOf(false)
+    var historySnapshotError by mutableStateOf<String?>(null)
+    var historyExecutedAtEpochMs by mutableStateOf<Long?>(null)
 
     var selectedEditorTab by mutableStateOf(RequestEditorTab.PARAMS)
     var selectedCollectionEditorTab by mutableStateOf(CollectionEditorTab.INFO)

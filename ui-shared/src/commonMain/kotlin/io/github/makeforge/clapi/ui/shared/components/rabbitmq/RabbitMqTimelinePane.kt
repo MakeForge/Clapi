@@ -30,9 +30,11 @@ import io.github.makeforge.clapi.core.model.AmqpAckStatus
 import io.github.makeforge.clapi.core.model.RabbitMqConnectionStatus
 import io.github.makeforge.clapi.core.model.RabbitMqDeliveryMessage
 import io.github.makeforge.clapi.ui.shared.components.handPointerHover
+import io.github.makeforge.clapi.ui.shared.components.history.ResponseHistoryDropdownButton
 import io.github.makeforge.clapi.ui.shared.i18n.Strings
 import io.github.makeforge.clapi.ui.shared.platform.copyToClipboard
 import io.github.makeforge.clapi.ui.shared.platform.formatTimestamp
+import io.github.makeforge.clapi.ui.shared.state.AppState
 import io.github.makeforge.clapi.ui.shared.state.RequestTabState
 import io.github.makeforge.clapi.ui.shared.theme.ClapiColors
 import io.github.makeforge.clapi.ui.shared.theme.CodeFontFamily
@@ -43,6 +45,7 @@ fun RabbitMqTimelinePane(
     onAck: (Long) -> Unit,
     onNack: (Long, Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    state: AppState? = null,
 ) {
     val filter = tab.rabbitMqTimelineFilter.trim()
     val filtered = remember(tab.rabbitMqMessages.toList(), filter) {
@@ -92,6 +95,10 @@ fun RabbitMqTimelinePane(
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             ) {
                 Text("Clear", color = ClapiColors.OnSurfaceDim, fontSize = 11.sp)
+            }
+            if (!tab.isHistorySnapshotTab && state != null) {
+                val historyRequestId = state.findRequestNodeForTab(tab)?.id ?: tab.id
+                ResponseHistoryDropdownButton(requestId = historyRequestId, state = state)
             }
         }
 

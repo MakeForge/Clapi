@@ -13,10 +13,19 @@ import androidx.compose.runtime.mutableStateOf
 import io.github.makeforge.clapi.core.logging.AppLogging
 import io.github.makeforge.clapi.core.model.AuthType
 import io.github.makeforge.clapi.core.model.BodyType
+import io.github.makeforge.clapi.core.model.ExecutionHistoryDetail
+import io.github.makeforge.clapi.core.model.ExecutionHistoryIndexEntry
+import io.github.makeforge.clapi.core.model.ExecutionHistoryPayload
+import io.github.makeforge.clapi.core.model.HistoryExecutionSource
+import io.github.makeforge.clapi.core.model.HistoryOutcome
+import io.github.makeforge.clapi.core.model.HistoryQueryFilter
+import io.github.makeforge.clapi.core.model.HistorySecretScrubber
 import io.github.makeforge.clapi.core.model.HttpMethodType
 import io.github.makeforge.clapi.core.model.KeyValueEntry
 import io.github.makeforge.clapi.core.model.McpConnectionConfig
 import io.github.makeforge.clapi.core.model.RequestKind
+import io.github.makeforge.clapi.core.storage.history.DefaultExecutionHistoryStore
+import io.github.makeforge.clapi.core.storage.history.ExecutionHistoryStore
 import io.github.makeforge.clapi.core.model.storage.GitCredentialsConfig
 import io.github.makeforge.clapi.core.model.storage.GitStorageConfig
 import io.github.makeforge.clapi.core.model.storage.StorageExtension
@@ -944,6 +953,10 @@ class AppState(openDefaultTab: Boolean = true) {
 
     // ── history data ──
     val historyItems = mutableStateListOf<HistoryItem>()
+    var executionHistoryStore: ExecutionHistoryStore = DefaultExecutionHistoryStore(baseDirectory = null)
+    val executionHistoryEntries = mutableStateListOf<ExecutionHistoryIndexEntry>()
+    var historyOutcomeFilter by mutableStateOf<String>("all")
+    var historyMethodFilter by mutableStateOf<String>("all")
 
     val collections = mutableStateListOf<CollectionNode>()
 
@@ -2167,6 +2180,359 @@ class AppState(openDefaultTab: Boolean = true) {
         return true
     }
 
+    fun findRequestNodeForTab(tab: RequestTabState): CollectionNode? {
+        if (tab.isFolderTab || tab.isCollectionTab || tab.isHistorySnapshotTab) return null
+        findNodeById(collections, tab.id)?.takeIf { !it.isFolder }?.let { return it }
+        val ref = tab.requestRef?.takeIf { it.isNotBlank() }
+        if (ref != null) {
+            val resolvedId = buildRequestReferenceMap().values.firstOrNull { it.requestRef == ref }?.requestId
+            if (resolvedId != null) {
+                findNodeById(collections, resolvedId)?.takeIf { !it.isFolder }?.let { return it }
+            }
+        }
+        return null
+    }
+
+    fun findCollectionIdForRequest(requestId: String): String? =
+        rootCollectionIdContaining(requestId)
+
+    suspend fun refreshExecutionHistoryFromStore() {
+        val page = executionHistoryStore.list(
+            HistoryQueryFilter(limit = settings.toHistoryRetentionPolicy().maxGlobalEntries.coerceAtLeast(500)),
+        )
+        executionHistoryEntries.clear()
+        executionHistoryEntries.addAll(page.entries)
+        historyRevision++
+    }
+
+    suspend fun recordExecutionHistory(
+        indexEntry: ExecutionHistoryIndexEntry,
+        payload: ExecutionHistoryPayload?,
+    ): ExecutionHistoryIndexEntry {
+        val stored = executionHistoryStore.record(indexEntry, payload)
+        refreshExecutionHistoryFromStore()
+        // Keep legacy historyItems synchronized for backward-compatible callers/tests
+        val legacyItem = HistoryItem(
+            requestId = stored.originRequestId ?: stored.executionId,
+            method = stored.method,
+            name = stored.name,
+            url = stored.sanitizedUrl,
+            timestamp = stored.executedAtEpochMs,
+            collectionId = stored.collectionId,
+            folderPath = stored.folderPath,
+        )
+        historyItems.removeAll { it.requestId == legacyItem.requestId }
+        if (historyItems.size >= DiagnosticsLogState.MAX_HISTORY_ITEMS) {
+            historyItems.removeRange(DiagnosticsLogState.MAX_HISTORY_ITEMS - 1, historyItems.size)
+        }
+        historyItems.add(0, legacyItem)
+        return stored
+    }
+
+    fun recordExecutionHistoryAsync(
+        indexEntry: ExecutionHistoryIndexEntry,
+        payload: ExecutionHistoryPayload?,
+    ) {
+        appScope.launch {
+            recordExecutionHistory(indexEntry, payload)
+        }
+    }
+
+    fun historyEntriesForRequest(requestId: String): List<ExecutionHistoryIndexEntry> {
+        if (requestId.isBlank()) return emptyList()
+        return executionHistoryEntries.filter { it.originRequestId == requestId }
+    }
+
+    fun openHistoryExecution(executionId: String) {
+        val existingIdx = openTabs.indexOfFirst { it.isHistorySnapshotTab && it.historyExecutionId == executionId }
+        if (existingIdx >= 0) {
+            activeTabIndex = existingIdx
+            return
+        }
+        val indexEntry = executionHistoryEntries.firstOrNull { it.executionId == executionId } ?: return
+        val tab = RequestTabState(
+            id = "history-$executionId",
+            name = indexEntry.name,
+            method = indexEntry.method,
+            url = indexEntry.sanitizedUrl,
+            collectionName = indexEntry.collectionName,
+            collectionId = indexEntry.collectionId,
+            folderPath = indexEntry.folderPath,
+            kind = indexEntry.kind,
+        ).apply {
+            isHistorySnapshotTab = true
+            historyExecutionId = executionId
+            historyExecutedAtEpochMs = indexEntry.executedAtEpochMs
+            historySnapshotLoading = true
+        }
+        openTabs.add(tab)
+        activeTabIndex = openTabs.lastIndex
+
+        appScope.launch {
+            val detail = executionHistoryStore.getDetail(executionId)
+            if (detail != null) {
+                tab.historySnapshotDetail = detail
+                tab.historySnapshotError = detail.payloadUnavailableReason
+            } else {
+                tab.historySnapshotError = "Execution history entry not found."
+            }
+            tab.historySnapshotLoading = false
+        }
+    }
+
+    fun restoreHistorySnapshotToRequest(
+        detail: ExecutionHistoryDetail,
+        onRequireConfirm: ((apply: () -> Unit) -> Unit)? = null,
+    ): Boolean {
+        val originId = detail.index.originRequestId ?: return false
+        val targetNode = findNodeById(collections, originId)?.takeIf { !it.isFolder } ?: return false
+        val snapshotReq = detail.payload?.request ?: return false
+
+        val applyRestore: () -> Unit = {
+            openRequest(
+                requestId = targetNode.id,
+                name = targetNode.name,
+                method = targetNode.method ?: detail.index.method,
+                url = targetNode.url ?: detail.index.sanitizedUrl,
+            )
+            val liveTab = openTabs.firstOrNull { !it.isHistorySnapshotTab && it.id == targetNode.id }
+            if (liveTab != null) {
+                val previousUrl = liveTab.url
+                val previousMethod = liveTab.method
+                val previousBodyType = liveTab.bodyType
+                val previousBodyContent = liveTab.bodyContent
+                val previousParams = liveTab.params.map {
+                    MutableKeyValue(it.key, it.value, it.enabled, it.secret, description = it.description, kind = it.kind, keyLocked = it.keyLocked)
+                }
+                val previousHeaders = liveTab.headers.map {
+                    MutableKeyValue(it.key, it.value, it.enabled, it.secret, description = it.description, kind = it.kind, keyLocked = it.keyLocked)
+                }
+
+                val applyFields: () -> Unit = {
+                    liveTab.method = snapshotReq.method
+                    liveTab.url = snapshotReq.rawUrlTemplate?.takeIf { it.isNotBlank() } ?: snapshotReq.url
+                    liveTab.params.clear()
+                    snapshotReq.queryParams.forEach { p ->
+                        if (p.value != HistorySecretScrubber.MASKED_SECRET_PLACEHOLDER &&
+                            !p.value.contains(HistorySecretScrubber.REDACTED_SECRET_PLACEHOLDER)
+                        ) {
+                            liveTab.params.add(
+                                MutableKeyValue(
+                                    key = p.key,
+                                    value = p.value,
+                                    enabled = p.enabled,
+                                    secret = p.secret,
+                                    description = p.description,
+                                ),
+                            )
+                        }
+                    }
+                    // Preserve existing secret/sensitive header values instead of replacing with masks
+                    val existingSecretHeaders = liveTab.headers
+                        .filter { it.secret || HistorySecretScrubber.isSensitiveHeader(it.key) }
+                        .associateBy { it.key.lowercase() }
+                    liveTab.headers.clear()
+                    snapshotReq.headers.forEach { h ->
+                        val isMasked = h.secret ||
+                            h.value.contains(HistorySecretScrubber.MASKED_SECRET_PLACEHOLDER) ||
+                            h.value.contains(HistorySecretScrubber.REDACTED_SECRET_PLACEHOLDER)
+                        val preserved = existingSecretHeaders[h.key.lowercase()]
+                        val resolvedValue = if (isMasked && preserved != null) preserved.value else h.value
+                        if (!isMasked || preserved != null) {
+                            val system = SystemHeaderRules.isSystemHeader(h.key)
+                            liveTab.headers.add(
+                                MutableKeyValue(
+                                    key = h.key,
+                                    value = resolvedValue,
+                                    enabled = h.enabled,
+                                    secret = h.secret,
+                                    description = h.description,
+                                    kind = if (system) HeaderKind.SYSTEM else HeaderKind.USER,
+                                    keyLocked = system,
+                                ),
+                            )
+                        }
+                    }
+                    if (!snapshotReq.bodyTruncated && snapshotReq.bodyText != null &&
+                        !snapshotReq.bodyText!!.contains(HistorySecretScrubber.REDACTED_SECRET_PLACEHOLDER)
+                    ) {
+                        liveTab.bodyType = snapshotReq.bodyType
+                        liveTab.bodyContent = snapshotReq.bodyText!!
+                    }
+                    liveTab.markDirty()
+                }
+
+                applyFields()
+                snackbar.showUndoable(
+                    message = "Restored snapshot to \"${liveTab.name}\"",
+                    undoLabel = io.github.makeforge.clapi.ui.shared.i18n.Strings.resolve(settings.language, "undo"),
+                    failureMessage = io.github.makeforge.clapi.ui.shared.i18n.Strings.resolve(settings.language, "snackbar_undo_failed"),
+                    onUndo = {
+                        liveTab.method = previousMethod
+                        liveTab.url = previousUrl
+                        liveTab.bodyType = previousBodyType
+                        liveTab.bodyContent = previousBodyContent
+                        liveTab.params.clear()
+                        liveTab.params.addAll(previousParams)
+                        liveTab.headers.clear()
+                        liveTab.headers.addAll(previousHeaders)
+                        liveTab.markDirty()
+                        true
+                    },
+                )
+            }
+        }
+
+        val existingLiveTab = openTabs.firstOrNull { !it.isHistorySnapshotTab && it.id == targetNode.id }
+        if (existingLiveTab?.isDirty == true && onRequireConfirm != null) {
+            onRequireConfirm(applyRestore)
+        } else {
+            applyRestore()
+        }
+        return true
+    }
+
+    fun saveHistorySnapshotAsNewRequest(
+        detail: ExecutionHistoryDetail,
+        targetCollectionId: String? = null,
+    ): String? {
+        val targetFolder = (targetCollectionId?.let { findFolder(it) }
+            ?: detail.index.collectionId?.let { findFolder(it) }
+            ?: collections.firstOrNull { it.isFolder })
+            ?: createNewCollection("Saved History")
+
+        val snapshotReq = detail.payload?.request
+        val baseName = detail.index.name.ifBlank { "History Request" }
+        val uniqueName = generateUniqueName(baseName, targetFolder.children.map { it.name }.toSet())
+        val newId = generateUuid()
+        val urlToSave = snapshotReq?.rawUrlTemplate?.takeIf { it.isNotBlank() }
+            ?: snapshotReq?.url
+            ?: detail.index.sanitizedUrl
+        val headersToSave = snapshotReq?.headers.orEmpty()
+            .filterNot {
+                it.secret ||
+                    it.value.contains(HistorySecretScrubber.MASKED_SECRET_PLACEHOLDER) ||
+                    it.value.contains(HistorySecretScrubber.REDACTED_SECRET_PLACEHOLDER)
+            }
+            .map { KeyValueEntry(key = it.key, value = it.value, enabled = it.enabled, secret = false, description = it.description) }
+        val paramsToSave = snapshotReq?.queryParams.orEmpty()
+            .filterNot {
+                it.secret ||
+                    it.value.contains(HistorySecretScrubber.MASKED_SECRET_PLACEHOLDER) ||
+                    it.value.contains(HistorySecretScrubber.REDACTED_SECRET_PLACEHOLDER)
+            }
+            .map { KeyValueEntry(key = it.key, value = it.value, enabled = it.enabled, secret = false, description = it.description) }
+        val bodyText = snapshotReq?.bodyText?.takeIf {
+            !snapshotReq.bodyTruncated && !it.contains(HistorySecretScrubber.REDACTED_SECRET_PLACEHOLDER)
+        }
+
+        val newNode = CollectionNode(
+            id = newId,
+            requestRef = generateUuid(),
+            name = uniqueName,
+            isFolder = false,
+            method = snapshotReq?.method ?: detail.index.method,
+            url = urlToSave,
+            kind = snapshotReq?.kind ?: detail.index.kind,
+            headerEntries = headersToSave.takeIf { it.isNotEmpty() },
+            queryEntries = paramsToSave.takeIf { it.isNotEmpty() },
+            bodyType = snapshotReq?.bodyType,
+            bodyContent = bodyText,
+        )
+        targetFolder.children.add(newNode)
+        notifyCollectionsChanged()
+        selectedCollectionId = rootCollectionIdContaining(targetFolder.id) ?: targetFolder.id
+        selectedRequestId = newId
+        openRequest(
+            requestId = newId,
+            name = newNode.name,
+            method = newNode.method ?: HttpMethodType.GET,
+            url = newNode.url.orEmpty(),
+        )
+        return newId
+    }
+
+    fun resendHistorySnapshot(detail: ExecutionHistoryDetail): RequestTabState {
+        val snapshotReq = detail.payload?.request
+        val newTabId = generateUuid()
+        val url = snapshotReq?.rawUrlTemplate?.takeIf { it.isNotBlank() }
+            ?: snapshotReq?.url
+            ?: detail.index.sanitizedUrl
+        val method = snapshotReq?.method ?: detail.index.method
+        val tab = RequestTabState(
+            id = newTabId,
+            name = "${detail.index.name} (Re-run)",
+            method = method,
+            url = url,
+            kind = snapshotReq?.kind ?: detail.index.kind,
+        )
+        snapshotReq?.queryParams?.forEach { p ->
+            if (!p.value.contains(HistorySecretScrubber.REDACTED_SECRET_PLACEHOLDER)) {
+                tab.params.add(MutableKeyValue(p.key, p.value, p.enabled, p.secret, description = p.description))
+            }
+        }
+        if (!snapshotReq?.headers.isNullOrEmpty()) {
+            tab.headers.clear()
+            snapshotReq!!.headers.forEach { h ->
+                if (!h.secret && !h.value.contains(HistorySecretScrubber.MASKED_SECRET_PLACEHOLDER)) {
+                    val system = SystemHeaderRules.isSystemHeader(h.key)
+                    tab.headers.add(
+                        MutableKeyValue(
+                            key = h.key,
+                            value = h.value,
+                            enabled = h.enabled,
+                            secret = false,
+                            description = h.description,
+                            kind = if (system) HeaderKind.SYSTEM else HeaderKind.USER,
+                            keyLocked = system,
+                        ),
+                    )
+                }
+            }
+        }
+        if (snapshotReq != null && !snapshotReq.bodyTruncated && snapshotReq.bodyText != null &&
+            !snapshotReq.bodyText!!.contains(HistorySecretScrubber.REDACTED_SECRET_PLACEHOLDER)
+        ) {
+            tab.bodyType = snapshotReq.bodyType
+            tab.bodyContent = snapshotReq.bodyText!!
+        }
+        openTabs.add(tab)
+        activeTabIndex = openTabs.lastIndex
+        return tab
+    }
+
+    fun deleteExecutionHistoryEntry(executionId: String, closeSnapshotTab: Boolean = true) {
+        executionHistoryEntries.removeAll { it.executionId == executionId }
+        historyRevision++
+        if (closeSnapshotTab) {
+            val snapIdx = openTabs.indexOfFirst { it.isHistorySnapshotTab && it.historyExecutionId == executionId }
+            if (snapIdx >= 0) closeTab(snapIdx)
+        }
+        appScope.launch {
+            executionHistoryStore.deleteEntry(executionId)
+        }
+    }
+
+    fun clearRequestHistory(requestId: String) {
+        val removedIds = executionHistoryEntries
+            .filter { it.originRequestId == requestId }
+            .map { it.executionId }
+            .toSet()
+        if (removedIds.isEmpty()) return
+        executionHistoryEntries.removeAll { it.executionId in removedIds }
+        historyItems.removeAll { it.requestId == requestId }
+        historyRevision++
+        openTabs.indices.reversed().forEach { idx ->
+            val tab = openTabs[idx]
+            if (tab.isHistorySnapshotTab && tab.historyExecutionId in removedIds) {
+                closeTab(idx)
+            }
+        }
+        appScope.launch {
+            executionHistoryStore.clearForRequest(requestId)
+        }
+    }
+
     fun recordHistory(
         requestId: String,
         method: HttpMethodType,
@@ -2199,6 +2565,27 @@ class AppState(openDefaultTab: Boolean = true) {
             historyItems.removeRange(DiagnosticsLogState.MAX_HISTORY_ITEMS - 1, historyItems.size)
         }
         historyItems.add(0, item)
+        val indexEntry = ExecutionHistoryIndexEntry(
+            executionId = generateUuid(),
+            originRequestId = reference.requestId,
+            isAdHoc = false,
+            collectionId = reference.collectionId,
+            folderPath = reference.folderPath,
+            source = HistoryExecutionSource.UI,
+            kind = RequestKind.HTTP,
+            method = reference.method,
+            name = reference.name,
+            sanitizedUrl = reference.url,
+            executedAtEpochMs = item.timestamp,
+            statusCode = null,
+            statusText = "",
+            outcome = HistoryOutcome.SUCCESS,
+            hasPayload = false,
+        )
+        executionHistoryEntries.add(0, indexEntry)
+        appScope.launch {
+            executionHistoryStore.record(indexEntry, null)
+        }
         historyRevision++
     }
 
@@ -2250,9 +2637,20 @@ class AppState(openDefaultTab: Boolean = true) {
     }
 
     fun clearHistory() {
-        if (historyItems.isEmpty()) return
+        val hadAny = historyItems.isNotEmpty() || executionHistoryEntries.isNotEmpty()
         historyItems.clear()
-        historyRevision++
+        executionHistoryEntries.clear()
+        openTabs.indices.reversed().forEach { idx ->
+            if (openTabs[idx].isHistorySnapshotTab) {
+                closeTab(idx)
+            }
+        }
+        if (hadAny) {
+            historyRevision++
+        }
+        appScope.launch {
+            executionHistoryStore.clearAll()
+        }
     }
 
     /**

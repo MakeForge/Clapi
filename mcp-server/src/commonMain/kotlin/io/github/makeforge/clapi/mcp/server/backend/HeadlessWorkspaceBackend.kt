@@ -1,9 +1,24 @@
 package io.github.makeforge.clapi.mcp.server.backend
 
+import io.github.makeforge.clapi.core.model.AuthType
+import io.github.makeforge.clapi.core.model.BodyType
+import io.github.makeforge.clapi.core.model.ExecutionHistoryIndexEntry
+import io.github.makeforge.clapi.core.model.ExecutionHistoryPayload
+import io.github.makeforge.clapi.core.model.HistoryAssertionResult
+import io.github.makeforge.clapi.core.model.HistoryExecutionSource
+import io.github.makeforge.clapi.core.model.HistoryKeyValue
+import io.github.makeforge.clapi.core.model.HistoryOutcome
+import io.github.makeforge.clapi.core.model.HistoryQueryFilter
+import io.github.makeforge.clapi.core.model.HistoryRequestSnapshot
+import io.github.makeforge.clapi.core.model.HistoryResponseSnapshot
+import io.github.makeforge.clapi.core.model.HistorySecretScrubber
+import io.github.makeforge.clapi.core.model.HttpMethodType
 import io.github.makeforge.clapi.core.model.KeyValueEntry
 import io.github.makeforge.clapi.core.model.RequestDefinition
+import io.github.makeforge.clapi.core.model.RequestKind
 import io.github.makeforge.clapi.core.model.ResponseDefinition
 import io.github.makeforge.clapi.core.model.ResponseMetrics
+import io.github.makeforge.clapi.core.model.historyOutcomeForHttpStatus
 import io.github.makeforge.clapi.core.model.importers.ImportScanResult
 import io.github.makeforge.clapi.core.model.opencollection.AuthBasic
 import io.github.makeforge.clapi.core.model.opencollection.AuthBearer
@@ -108,6 +123,8 @@ import io.github.makeforge.clapi.core.scripting.ScriptContext
 import io.github.makeforge.clapi.core.scripting.ScriptEngine
 import io.github.makeforge.clapi.core.storage.exporters.OpenApiExporter
 import io.github.makeforge.clapi.core.storage.git.GitRepositoryManager
+import io.github.makeforge.clapi.core.storage.history.DefaultExecutionHistoryStore
+import io.github.makeforge.clapi.core.storage.history.ExecutionHistoryStore
 import io.github.makeforge.clapi.core.storage.importers.SpecificationImporter
 import io.github.makeforge.clapi.core.storage.opencollection.CanonicalCollectionRepository
 import io.github.makeforge.clapi.core.storage.opencollection.DefaultCanonicalCollectionRepository
@@ -180,9 +197,23 @@ class HeadlessWorkspaceBackend(
         GitRepositoryManager()
     },
     val snapshotCache: ResponseSnapshotCache = ResponseSnapshotCache(),
+    val executionHistoryStore: ExecutionHistoryStore = DefaultExecutionHistoryStore(baseDirectory = baseDirectory),
 ) : McpWorkspaceBackend {
 
     private val mutex = Mutex()
+    private val historyInitMutex = Mutex()
+    @Volatile
+    private var historyInitialized: Boolean = false
+
+    private suspend fun ensureHistoryInitialized() {
+        if (historyInitialized) return
+        historyInitMutex.withLock {
+            if (!historyInitialized) {
+                executionHistoryStore.initialize()
+                historyInitialized = true
+            }
+        }
+    }
     private val json = Json {
         prettyPrint = true
         encodeDefaults = true
@@ -862,6 +893,7 @@ class HeadlessWorkspaceBackend(
             idOrPath = input.requestId,
             environmentNameOverride = input.environmentName,
             transientVariables = input.transientVariables,
+            source = HistoryExecutionSource.MCP,
         )
         return ResponseSnapshotCache.toExecutionResultDto(snapshot, input.maxBodyLength)
     }
@@ -1088,6 +1120,7 @@ class HeadlessWorkspaceBackend(
                     idOrPath = reqNode.id,
                     environmentNameOverride = input.environmentName,
                     transientVariables = emptyMap(),
+                    source = HistoryExecutionSource.TEST_SUITE,
                 )
                 val assertions = snapshot.assertions
                 val allAssertionsPassed = assertions.all { it.passed }
@@ -1145,6 +1178,242 @@ class HeadlessWorkspaceBackend(
         synchronized(consoleLogs) {
             return consoleLogs.toList().takeLast(limit.coerceIn(1, 200))
         }
+    }
+
+    override suspend fun listHistory(input: ListHistoryInput): HistoryListResultDto {
+        ensureHistoryInitialized()
+        val roots = mutex.withLock {
+            val doc = loadOrCreateGlobalDoc()
+            buildTreeFromDoc(doc)
+        }
+        val resolvedCollectionId = input.collection?.trim()?.takeIf { it.isNotEmpty() }?.let { filter ->
+            runCatching { NodeLookupResolver.resolve(roots, filter, setOf("collection")).id }.getOrNull() ?: filter
+        }
+        val resolvedRequestId = input.requestId?.trim()?.takeIf { it.isNotEmpty() }?.let { filter ->
+            runCatching { NodeLookupResolver.resolve(roots, filter, requestKinds).id }.getOrNull() ?: filter
+        }
+        val parsedKind = input.kind?.trim()?.takeIf { it.isNotEmpty() }?.let { k ->
+            RequestKind.entries.firstOrNull { it.name.equals(k, ignoreCase = true) }
+        }
+        val parsedMethod = input.method?.trim()?.takeIf { it.isNotEmpty() }?.let { m ->
+            HttpMethodType.entries.firstOrNull { it.name.equals(m, ignoreCase = true) }
+        }
+        val parsedSource = input.source?.trim()?.takeIf { it.isNotEmpty() }?.let { s ->
+            HistoryExecutionSource.entries.firstOrNull { it.name.equals(s, ignoreCase = true) }
+        }
+        val parsedOutcomes: Set<HistoryOutcome>? = input.statusCategory?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }?.let { cat ->
+            when (cat) {
+                "success", "2xx" -> setOf(HistoryOutcome.SUCCESS)
+                "redirect", "3xx" -> setOf(HistoryOutcome.REDIRECT)
+                "client_error", "4xx" -> setOf(HistoryOutcome.CLIENT_ERROR)
+                "server_error", "5xx" -> setOf(HistoryOutcome.SERVER_ERROR)
+                "network_error" -> setOf(HistoryOutcome.NETWORK_ERROR)
+                "cancelled" -> setOf(HistoryOutcome.CANCELLED)
+                "error" -> setOf(HistoryOutcome.CLIENT_ERROR, HistoryOutcome.SERVER_ERROR, HistoryOutcome.NETWORK_ERROR)
+                else -> throw IllegalArgumentException("Unsupported statusCategory: '${input.statusCategory}'.")
+            }
+        }
+        val safeLimit = input.limit.coerceIn(1, 100)
+        val safeOffset = input.offset.coerceAtLeast(0)
+        val page = executionHistoryStore.list(
+            HistoryQueryFilter(
+                collectionIdOrName = resolvedCollectionId,
+                requestIdOrPath = resolvedRequestId,
+                kind = parsedKind,
+                method = parsedMethod,
+                outcomes = parsedOutcomes,
+                statusCode = input.statusCode,
+                source = parsedSource,
+                query = input.query,
+                sinceEpochMs = input.sinceEpochMs,
+                untilEpochMs = input.untilEpochMs,
+                limit = safeLimit,
+                offset = safeOffset,
+            ),
+        )
+        val dtos = page.entries.map { e ->
+            HistorySummaryDto(
+                executionId = e.executionId,
+                originRequestId = e.originRequestId,
+                isAdHoc = e.isAdHoc,
+                collectionId = e.collectionId,
+                collectionName = e.collectionName,
+                slashPath = e.slashPath,
+                source = e.source.name.lowercase(),
+                kind = e.kind.name.lowercase(),
+                method = e.method.name,
+                operationLabel = e.operationLabel,
+                name = e.name,
+                sanitizedUrl = e.sanitizedUrl,
+                executedAtEpochMs = e.executedAtEpochMs,
+                statusCode = e.statusCode,
+                statusText = e.statusText,
+                outcome = e.outcome.name.lowercase(),
+                durationMs = e.durationMs,
+                responseSizeBytes = e.responseSizeBytes,
+                contentType = e.contentType,
+                assertionTotal = e.assertionTotal,
+                assertionPassed = e.assertionPassed,
+                hasPayload = e.hasPayload,
+                payloadTruncated = e.payloadTruncated,
+                responseBinary = e.responseBinary,
+            )
+        }
+        return HistoryListResultDto(
+            totalCount = page.totalCount,
+            returnedCount = dtos.size,
+            offset = safeOffset,
+            limit = safeLimit,
+            hasMore = safeOffset + dtos.size < page.totalCount,
+            entries = dtos,
+        )
+    }
+
+    override suspend fun inspectHistory(input: InspectHistoryInput): HistoryInspectResultDto {
+        ensureHistoryInitialized()
+        val detail = executionHistoryStore.getDetail(input.executionId)
+            ?: throw NodeNotFoundException(input.executionId, "execution history entry")
+
+        val budget = input.maxBodyLength.coerceIn(MIN_BODY_LENGTH, MAX_BODY_LENGTH)
+        val byteOffset = input.byteOffset.coerceAtLeast(0)
+        val idx = detail.index
+        val payload = detail.payload
+
+        // Defensive read-time secret set from private state
+        val knownSecrets = mutex.withLock {
+            val priv = loadPrivateState()
+            buildSet {
+                priv.globalVariables.filter { it.secret && it.value.isNotBlank() }.forEach { add(it.value) }
+                priv.scopedSecrets.values.filter { it.isNotBlank() }.forEach { add(it) }
+            }
+        }
+
+        val reqDto = payload?.request?.let { rawReq ->
+            val cleanReq = HistorySecretScrubber.sanitizeRequestSnapshot(rawReq, knownSecrets)
+            val reqBody = cleanReq.bodyText.orEmpty()
+            val reqBodyBytes = reqBody.encodeToByteArray().size
+            val reqPreview = if (reqBodyBytes > budget) {
+                io.github.makeforge.clapi.core.storage.history.HistoryBodyProcessor.truncateUtf8Safe(reqBody, budget)
+            } else {
+                reqBody
+            }
+            HistoryRequestSnapshotDto(
+                url = cleanReq.url,
+                method = cleanReq.method.name,
+                kind = cleanReq.kind.name.lowercase(),
+                queryParams = cleanReq.queryParams.map {
+                    SanitizedKeyValueDto(it.key, it.value, it.enabled, it.secret, it.description)
+                },
+                headers = cleanReq.headers.map {
+                    SanitizedKeyValueDto(it.key, it.value, it.enabled, it.secret, it.description)
+                },
+                authType = cleanReq.authType.name,
+                authSummary = cleanReq.authSummary,
+                bodyType = cleanReq.bodyType.name,
+                bodyPreview = reqPreview,
+                bodyOriginalBytes = cleanReq.bodyOriginalBytes,
+                bodyTruncated = cleanReq.bodyTruncated || reqBodyBytes > budget,
+                protocolExtras = cleanReq.protocolExtras,
+            )
+        }
+
+        val respDto = payload?.response?.let { rawResp ->
+            val cleanResp = HistorySecretScrubber.sanitizeResponseSnapshot(rawResp, knownSecrets)
+            if (cleanResp.binary) {
+                if (!input.jsonPath.isNullOrBlank()) {
+                    throw IllegalArgumentException("Cannot evaluate jsonPath on a binary historical response.")
+                }
+                HistoryResponseSnapshotDto(
+                    statusCode = cleanResp.statusCode,
+                    statusText = cleanResp.statusText,
+                    errorMessage = cleanResp.errorMessage,
+                    contentType = cleanResp.contentType,
+                    headers = cleanResp.headers.map {
+                        SanitizedKeyValueDto(it.key, it.value, it.enabled, it.secret, it.description)
+                    },
+                    bodyPreview = "[Binary payload: ${cleanResp.contentType ?: "application/octet-stream"}, ${cleanResp.bodyOriginalBytes} bytes]",
+                    jsonPath = null,
+                    byteOffset = 0,
+                    returnedBytes = 0,
+                    storedBytes = 0,
+                    originalBytes = cleanResp.bodyOriginalBytes,
+                    storedTruncated = false,
+                    previewTruncated = false,
+                    hasMore = false,
+                    binary = true,
+                    metrics = cleanResp.metrics,
+                    assertions = cleanResp.assertions.map { AssertionResult(it.name, it.passed, it.message) },
+                    scriptLogs = cleanResp.scriptLogs,
+                    scriptError = cleanResp.scriptError,
+                )
+            } else {
+                val storedText = cleanResp.bodyText.orEmpty()
+                val storedBytes = storedText.encodeToByteArray().size
+                val inspected = if (!input.jsonPath.isNullOrBlank() || byteOffset > 0 || storedBytes > budget) {
+                    if (!input.jsonPath.isNullOrBlank() && cleanResp.bodyText == null) {
+                        throw IllegalArgumentException("Response body was not captured for this history entry; jsonPath cannot be evaluated.")
+                    }
+                    JsonPathInspector.inspect(
+                        requestId = idx.executionId,
+                        sanitizedBodyText = storedText,
+                        jsonPath = input.jsonPath,
+                        byteOffset = byteOffset,
+                        length = budget,
+                    )
+                } else {
+                    InspectResponseResultDto(
+                        requestId = idx.executionId,
+                        jsonPath = null,
+                        byteOffset = 0,
+                        returnedBytes = storedBytes,
+                        totalBytes = storedBytes,
+                        hasMore = false,
+                        content = storedText,
+                    )
+                }
+                HistoryResponseSnapshotDto(
+                    statusCode = cleanResp.statusCode,
+                    statusText = cleanResp.statusText,
+                    errorMessage = cleanResp.errorMessage,
+                    contentType = cleanResp.contentType,
+                    headers = cleanResp.headers.map {
+                        SanitizedKeyValueDto(it.key, it.value, it.enabled, it.secret, it.description)
+                    },
+                    bodyPreview = inspected.content,
+                    jsonPath = inspected.jsonPath,
+                    byteOffset = inspected.byteOffset,
+                    returnedBytes = inspected.returnedBytes,
+                    storedBytes = storedBytes,
+                    originalBytes = cleanResp.bodyOriginalBytes,
+                    storedTruncated = cleanResp.bodyTruncated,
+                    previewTruncated = inspected.hasMore || inspected.byteOffset > 0,
+                    hasMore = inspected.hasMore,
+                    binary = false,
+                    metrics = cleanResp.metrics,
+                    assertions = cleanResp.assertions.map { AssertionResult(it.name, it.passed, it.message) },
+                    scriptLogs = cleanResp.scriptLogs,
+                    scriptError = cleanResp.scriptError,
+                )
+            }
+        }
+
+        return HistoryInspectResultDto(
+            executionId = idx.executionId,
+            originRequestId = idx.originRequestId,
+            isAdHoc = idx.isAdHoc,
+            collectionId = idx.collectionId,
+            collectionName = idx.collectionName,
+            slashPath = idx.slashPath,
+            source = idx.source.name.lowercase(),
+            kind = idx.kind.name.lowercase(),
+            method = idx.method.name,
+            name = idx.name,
+            executedAtEpochMs = idx.executedAtEpochMs,
+            hasPayload = idx.hasPayload,
+            payloadUnavailableReason = detail.payloadUnavailableReason,
+            request = reqDto,
+            response = respDto,
+        )
     }
 
     // ── Environments & Variables ─────────────────────────────────────────
@@ -1575,6 +1844,7 @@ class HeadlessWorkspaceBackend(
         idOrPath: String,
         environmentNameOverride: String?,
         transientVariables: Map<String, String>,
+        source: HistoryExecutionSource = HistoryExecutionSource.MCP,
     ): ExecutionSnapshot {
         val (doc, priv, node, item, ancestorFolders, collectionFolder) = mutex.withLock {
             val d = loadOrCreateGlobalDoc()
@@ -1696,7 +1966,7 @@ class HeadlessWorkspaceBackend(
         val allAssertions = mutableListOf<AssertionResult>()
         var scriptError: String? = null
 
-        return when (item) {
+        val rawExecutedSnapshot = when (item) {
             is HttpRequestItem, is GraphQLRequestItem -> {
                 val itemAuth = if (item is HttpRequestItem) item.http.auth else (item as GraphQLRequestItem).graphql.auth
                 collectAuthSecrets(itemAuth, knownSecrets, basicAuthPairs)
@@ -2072,6 +2342,128 @@ class HeadlessWorkspaceBackend(
             }
             else -> throw IllegalArgumentException("Unsupported request kind for execution: ${node.kind}")
         }
+
+        val executionId = UUID.randomUUID().toString()
+        val withExecId = rawExecutedSnapshot.copy(executionId = executionId)
+        snapshotCache.put(withExecId)
+        recordSnapshotToHistoryStore(
+            executionId = executionId,
+            snapshot = withExecId,
+            node = node,
+            item = item,
+            collectionFolder = collectionFolder,
+            ancestorFolders = ancestorFolders,
+            source = source,
+            knownSecrets = knownSecrets,
+            basicAuthPairs = basicAuthPairs,
+        )
+        return withExecId
+    }
+
+    private suspend fun recordSnapshotToHistoryStore(
+        executionId: String,
+        snapshot: ExecutionSnapshot,
+        node: WorkspaceTreeNodeDto,
+        item: OpenCollectionItem,
+        collectionFolder: FolderItem,
+        ancestorFolders: List<FolderItem>,
+        source: HistoryExecutionSource,
+        knownSecrets: Set<String>,
+        basicAuthPairs: List<Pair<String, String>>,
+    ) {
+        ensureHistoryInitialized()
+        val colId = (collectionFolder.extensions["id"] as? JsonPrimitive)?.contentOrNull
+        val colName = collectionFolder.info.name
+        val folderPath = ancestorFolders.map { it.info.name }
+        val kind = RequestKind.entries.firstOrNull { it.name.equals(node.kind, ignoreCase = true) } ?: RequestKind.HTTP
+        val method = node.method?.let { m ->
+            HttpMethodType.entries.firstOrNull { it.name.equals(m, ignoreCase = true) }
+        } ?: HttpMethodType.GET
+        val rawUrl = node.url.orEmpty()
+        val rawReqBody: String? = when (item) {
+            is HttpRequestItem -> (item.http.body as? RawBody)?.data
+            is GraphQLRequestItem -> item.graphql.body?.singleBody?.query
+                ?: item.graphql.body?.variantList?.firstOrNull { it.selected == true }?.body?.query
+                ?: item.graphql.body?.variantList?.firstOrNull()?.body?.query
+            is GrpcRequestItem -> item.grpc.message
+            is RabbitMqRequestItem -> item.rabbitmq.message?.variantList?.firstOrNull { it.selected == true }?.message?.data
+                ?: item.rabbitmq.message?.variantList?.firstOrNull()?.message?.data
+            else -> null
+        }
+        val reqBodyType = when (item) {
+            is GraphQLRequestItem -> BodyType.GRAPHQL
+            is GrpcRequestItem -> BodyType.JSON
+            else -> if (rawReqBody != null) BodyType.JSON else BodyType.NONE
+        }
+        val cleanReq = HistorySecretScrubber.sanitizeRequestSnapshot(
+            HistoryRequestSnapshot(
+                url = rawUrl,
+                rawUrlTemplate = rawUrl.takeIf { it.isNotBlank() },
+                method = method,
+                kind = kind,
+                headers = snapshot.sanitizedRequestHeaders.map {
+                    HistoryKeyValue(it.key, it.value, it.enabled, it.secret, it.description)
+                },
+                authType = AuthType.NONE,
+                bodyType = reqBodyType,
+                bodyText = rawReqBody,
+                bodyOriginalBytes = rawReqBody?.encodeToByteArray()?.size?.toLong() ?: 0L,
+            ),
+            knownSecrets = knownSecrets,
+            basicAuthPairs = basicAuthPairs,
+        )
+        val cleanResp = HistorySecretScrubber.sanitizeResponseSnapshot(
+            HistoryResponseSnapshot(
+                statusCode = snapshot.statusCode,
+                statusText = snapshot.statusText,
+                headers = snapshot.sanitizedResponseHeaders.map {
+                    HistoryKeyValue(it.key, it.value, it.enabled, it.secret, it.description)
+                },
+                contentType = snapshot.contentType,
+                bodyText = if (snapshot.isBinary) null else snapshot.sanitizedBodyText,
+                bodyOriginalBytes = snapshot.totalBytes,
+                binary = snapshot.isBinary,
+                metrics = snapshot.metrics,
+                assertions = snapshot.assertions.map { HistoryAssertionResult(it.name, it.passed, it.message) },
+                scriptLogs = snapshot.scriptLogs,
+                scriptError = snapshot.scriptError,
+            ),
+            knownSecrets = knownSecrets,
+            basicAuthPairs = basicAuthPairs,
+        )
+        val indexEntry = ExecutionHistoryIndexEntry(
+            executionId = executionId,
+            originRequestId = node.id,
+            isAdHoc = false,
+            collectionId = colId,
+            collectionName = colName,
+            folderPath = folderPath,
+            slashPath = node.slashPath,
+            source = source,
+            kind = kind,
+            method = method,
+            name = node.name,
+            sanitizedUrl = cleanReq.url,
+            executedAtEpochMs = snapshot.executedAtEpochMillis,
+            statusCode = snapshot.statusCode,
+            statusText = cleanResp.statusText,
+            outcome = historyOutcomeForHttpStatus(snapshot.statusCode),
+            durationMs = snapshot.metrics.responseTimeMs.coerceAtLeast(0L),
+            responseSizeBytes = snapshot.totalBytes,
+            contentType = snapshot.contentType,
+            assertionTotal = cleanResp.assertions.size,
+            assertionPassed = cleanResp.assertions.count { it.passed },
+            hasPayload = true,
+            responseBinary = snapshot.isBinary,
+        )
+        executionHistoryStore.record(
+            indexEntry = indexEntry,
+            payload = ExecutionHistoryPayload(
+                executionId = executionId,
+                request = cleanReq,
+                response = cleanResp,
+            ),
+        )
     }
 
     private data class ExecutionLookupContext(

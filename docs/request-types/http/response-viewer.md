@@ -53,3 +53,10 @@ Total: 130 ms
 | **TTFB (First Byte)** | Time elapsed from dispatch until the first byte of response data arrives from the server. |
 | **Content Download** | Time required to stream the remainder of the payload body over the network. |
 | **Total Duration** | Cumulative roundtrip time from click to final render. |
+
+## Per-Request Execution History
+
+Directly next to the response pane overflow menu (`...` for **Collapse** and **Detach**), Clapi provides a **Request History** icon button:
+- Clicking the icon opens a newest-first dropdown listing all retained previous executions for the active request with status code, timestamp, latency, and response size.
+- Selecting any previous execution opens a detached, read-only **History Snapshot tab** showing the captured sent request and response—keeping your live request tab and any unsaved edits completely untouched.
+- See [Request Execution History](/organization/workspace/execution-history) for full details on History Snapshot actions (Restore, Save as New, Re-send) and retention bounds.

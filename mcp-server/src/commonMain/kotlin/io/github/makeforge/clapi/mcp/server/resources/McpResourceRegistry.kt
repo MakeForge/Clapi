@@ -6,6 +6,10 @@ import io.github.makeforge.clapi.core.model.McpResourceContents
 import io.github.makeforge.clapi.core.model.McpResourceTemplate
 import io.github.makeforge.clapi.mcp.server.backend.EnvironmentsOverviewDto
 import io.github.makeforge.clapi.mcp.server.backend.ExecutionResultDto
+import io.github.makeforge.clapi.mcp.server.backend.HistoryInspectResultDto
+import io.github.makeforge.clapi.mcp.server.backend.HistoryListResultDto
+import io.github.makeforge.clapi.mcp.server.backend.InspectHistoryInput
+import io.github.makeforge.clapi.mcp.server.backend.ListHistoryInput
 import io.github.makeforge.clapi.mcp.server.backend.McpWorkspaceBackend
 import io.github.makeforge.clapi.mcp.server.backend.NodeNotFoundException
 import io.github.makeforge.clapi.mcp.server.backend.SanitizedCollectionDto
@@ -49,6 +53,13 @@ object McpResourceRegistry {
             description = "Recent sanitized pre-request and post-request script console logs and execution diagnostics.",
             mimeType = "application/json",
         ),
+        McpResource(
+            uri = "clapi://history",
+            name = "Recent Execution History",
+            title = "Clapi Execution History",
+            description = "Newest-first summary list of the 25 most recent sanitized request executions across UI, test suite, and MCP runs.",
+            mimeType = "application/json",
+        ),
     )
 
     val resourceTemplates: List<McpResourceTemplate> = listOf(
@@ -80,6 +91,13 @@ object McpResourceRegistry {
             description = "Latest cached execution response snapshot for a request (sanitized headers, truncated body preview, timing metrics, and test assertion results).",
             mimeType = "application/json",
         ),
+        McpResourceTemplate(
+            uriTemplate = "clapi://history/{executionId}",
+            name = "Execution History Snapshot",
+            title = "Clapi Historical Execution Snapshot",
+            description = "Full sanitized request and budgeted response snapshot for a specific historical executionId.",
+            mimeType = "application/json",
+        ),
     )
 
     suspend fun readResource(
@@ -99,6 +117,15 @@ object McpResourceRegistry {
             trimmed == "clapi://logs/console" -> {
                 val logs = backend.getConsoleLogs(limit = 100)
                 json.encodeToString(ListSerializer(SanitizedConsoleEntryDto.serializer()), logs)
+            }
+            trimmed == "clapi://history" -> {
+                val page = backend.listHistory(ListHistoryInput(limit = 25, offset = 0))
+                json.encodeToString(HistoryListResultDto.serializer(), page)
+            }
+            trimmed.startsWith("clapi://history/") -> {
+                val execId = decodeUriParam(trimmed.removePrefix("clapi://history/"))
+                val detail = backend.inspectHistory(InspectHistoryInput(executionId = execId))
+                json.encodeToString(HistoryInspectResultDto.serializer(), detail)
             }
             trimmed.startsWith("clapi://collections/") -> {
                 val rawId = decodeUriParam(trimmed.removePrefix("clapi://collections/"))

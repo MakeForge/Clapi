@@ -77,6 +77,7 @@ import io.github.makeforge.clapi.ui.shared.components.RabbitMqRequestEditor
 import io.github.makeforge.clapi.ui.shared.components.WebSocketRequestEditor
 import io.github.makeforge.clapi.ui.shared.components.executor.saveRequest
 import io.github.makeforge.clapi.ui.shared.components.executor.sendRequest
+import io.github.makeforge.clapi.ui.shared.components.history.HistorySnapshotView
 import io.github.makeforge.clapi.ui.shared.components.sidebar.Sidebar
 import io.github.makeforge.clapi.ui.shared.components.sidebar.renameFolderInCollections
 import io.github.makeforge.clapi.ui.shared.i18n.Strings
@@ -532,7 +533,15 @@ private fun ColumnScope.HttpWorkspaceContent(
                                 }
                             },
                     ) {
-                        if (tab.kind == RequestKind.FOLDER) {
+                        if (tab.isHistorySnapshotTab) {
+                            key(tab.id) {
+                                HistorySnapshotView(
+                                    tab = tab,
+                                    state = state,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                        } else if (tab.kind == RequestKind.FOLDER) {
                             key(tab.id) {
                                 FolderEditor(
                                     tab = tab,

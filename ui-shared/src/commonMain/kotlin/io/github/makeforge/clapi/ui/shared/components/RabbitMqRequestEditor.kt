@@ -126,9 +126,10 @@ fun RabbitMqRequestEditor(
                     tab = tab,
                     onAck = { tag -> ackRabbitMqMessage(scope, tab, tag) },
                     onNack = { tag, requeue -> nackRabbitMqMessage(scope, tab, tag, requeue) },
+                    state = state,
                 )
             } else {
-                RabbitMqRpcReplyPane(tab = tab)
+                RabbitMqRpcReplyPane(tab = tab, state = state)
             }
         }
 

@@ -29,7 +29,10 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.makeforge.clapi.core.model.HistoryRetentionPolicy
+import io.github.makeforge.clapi.core.model.HistoryStorageStats
 import io.github.makeforge.clapi.core.model.opencollection.ExternalSecretType
+import io.github.makeforge.clapi.ui.shared.components.history.formatHistoryBytes
 import io.github.makeforge.clapi.core.network.keepassxc.DefaultKeePassXcClientManager
 import io.github.makeforge.clapi.core.network.keepassxc.KeePassXcStatus
 import io.github.makeforge.clapi.core.network.keepassxc.createKeePassXcClient
@@ -96,6 +99,22 @@ fun DataSettings(
     state: AppState,
     onOpenFile: ((String) -> Unit)? = null,
 ) {
+    val s = state.settings
+    val scope = rememberCoroutineScope()
+    var historyStats by remember { mutableStateOf(HistoryStorageStats()) }
+    LaunchedEffect(state.historyRevision, state.executionHistoryEntries.size) {
+        historyStats = state.executionHistoryStore.stats()
+    }
+
+    fun applyPolicyUpdate() {
+        SettingsRepository.save(s)
+        scope.launch {
+            state.executionHistoryStore.updatePolicy(s.toHistoryRetentionPolicy())
+            state.refreshExecutionHistoryFromStore()
+            historyStats = state.executionHistoryStore.stats()
+        }
+    }
+
     val clearHistoryDesc = Strings.t("clear_history_desc")
     val clearLabel = Strings.t("clear")
     val clearHistoryTitle = Strings.t("clear_history_title")
@@ -103,6 +122,90 @@ fun DataSettings(
     val historyCleared = Strings.t("history_cleared")
     val clearConsoleLogs = Strings.t("clear_console_logs")
     val clearConsoleLogsDesc = Strings.t("clear_console_logs_desc")
+
+    Text(
+        text = Strings.t("history_settings_title"),
+        fontSize = 13.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = ClapiColors.OnSurface,
+        modifier = Modifier.padding(bottom = 4.dp),
+    )
+    Text(
+        text = Strings.t("history_footprint_summary")
+            .replace("{count}", historyStats.entryCount.toString())
+            .replace("{ram}", formatHistoryBytes(historyStats.estimatedMemoryBytes))
+            .replace("{disk}", formatHistoryBytes(historyStats.diskBytes)),
+        fontSize = 11.sp,
+        fontFamily = CodeFontFamily,
+        color = ClapiColors.OnSurfaceDim,
+        modifier = Modifier.padding(bottom = 6.dp).testTag("history-footprint-summary"),
+    )
+    SettingToggle(
+        label = Strings.t("history_capture_bodies"),
+        description = Strings.t("history_capture_bodies_desc"),
+        checked = s.historyCaptureResponseBodies,
+        onCheckedChange = {
+            s.historyCaptureResponseBodies = it
+            applyPolicyUpdate()
+        },
+        tag = "setting-history-capture-bodies",
+    )
+    SettingNumberField(
+        label = Strings.t("history_max_global_entries"),
+        value = s.historyMaxGlobalEntries,
+        minValue = HistoryRetentionPolicy.MIN_GLOBAL_ENTRIES,
+        maxValue = HistoryRetentionPolicy.MAX_GLOBAL_ENTRIES,
+        tag = "setting-history-max-global",
+        onValueChange = {
+            s.historyMaxGlobalEntries = it
+            applyPolicyUpdate()
+        },
+    )
+    SettingNumberField(
+        label = Strings.t("history_max_per_request_entries"),
+        value = s.historyMaxEntriesPerRequest,
+        minValue = HistoryRetentionPolicy.MIN_ENTRIES_PER_REQUEST,
+        maxValue = HistoryRetentionPolicy.MAX_ENTRIES_PER_REQUEST,
+        tag = "setting-history-max-per-request",
+        onValueChange = {
+            s.historyMaxEntriesPerRequest = it
+            applyPolicyUpdate()
+        },
+    )
+    SettingNumberField(
+        label = Strings.t("history_max_body_kb"),
+        value = s.historyMaxBodyKb,
+        minValue = HistoryRetentionPolicy.MIN_BODY_BYTES / 1024,
+        maxValue = HistoryRetentionPolicy.MAX_BODY_BYTES / 1024,
+        tag = "setting-history-max-body-kb",
+        onValueChange = {
+            s.historyMaxBodyKb = it
+            applyPolicyUpdate()
+        },
+    )
+    SettingNumberField(
+        label = Strings.t("history_max_memory_mb"),
+        value = s.historyMaxMemoryMb,
+        minValue = (HistoryRetentionPolicy.MIN_MEMORY_BYTES / (1024L * 1024L)).toInt(),
+        maxValue = (HistoryRetentionPolicy.MAX_MEMORY_BYTES / (1024L * 1024L)).toInt(),
+        tag = "setting-history-max-memory-mb",
+        onValueChange = {
+            s.historyMaxMemoryMb = it
+            applyPolicyUpdate()
+        },
+    )
+    SettingNumberField(
+        label = Strings.t("history_max_disk_mb"),
+        value = s.historyMaxDiskMb,
+        minValue = (HistoryRetentionPolicy.MIN_DISK_BYTES / (1024L * 1024L)).toInt(),
+        maxValue = (HistoryRetentionPolicy.MAX_DISK_BYTES / (1024L * 1024L)).toInt(),
+        tag = "setting-history-max-disk-mb",
+        onValueChange = {
+            s.historyMaxDiskMb = it
+            applyPolicyUpdate()
+        },
+    )
+    SettingsDivider()
 
     SettingAction(
         Strings.clearHistory,
@@ -117,6 +220,7 @@ fun DataSettings(
             action = {
                 state.clearHistory()
                 state.log(historyCleared, LogLevel.INFO)
+                scope.launch { historyStats = state.executionHistoryStore.stats() }
             },
         )
     }

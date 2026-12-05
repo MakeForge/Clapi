@@ -1,6 +1,7 @@
 // Modified by MakeForge (2026)
 package io.github.makeforge.clapi.ui.shared.persistence
 
+import io.github.makeforge.clapi.core.model.HistoryRetentionPolicy
 import io.github.makeforge.clapi.core.model.opencollection.ExternalSecretType
 import io.github.makeforge.clapi.core.network.gcp.GcpAuthMethod
 import io.github.makeforge.clapi.ui.shared.platform.PlatformStorage
@@ -144,6 +145,19 @@ object SettingsRepository {
         // Embedded MCP Server
         settings.mcpServerEnabled   = getBool("mcpServerEnabled", settings.mcpServerEnabled)
         settings.mcpServerPort      = getInt("mcpServerPort", settings.mcpServerPort).coerceIn(1, 65535)
+
+        // Request Execution History retention bounds
+        settings.historyCaptureResponseBodies = getBool("historyCaptureResponseBodies", settings.historyCaptureResponseBodies)
+        settings.historyMaxGlobalEntries = getInt("historyMaxGlobalEntries", settings.historyMaxGlobalEntries)
+            .coerceIn(HistoryRetentionPolicy.MIN_GLOBAL_ENTRIES, HistoryRetentionPolicy.MAX_GLOBAL_ENTRIES)
+        settings.historyMaxEntriesPerRequest = getInt("historyMaxEntriesPerRequest", settings.historyMaxEntriesPerRequest)
+            .coerceIn(HistoryRetentionPolicy.MIN_ENTRIES_PER_REQUEST, HistoryRetentionPolicy.MAX_ENTRIES_PER_REQUEST)
+        settings.historyMaxBodyKb = getInt("historyMaxBodyKb", settings.historyMaxBodyKb)
+            .coerceIn(HistoryRetentionPolicy.MIN_BODY_BYTES / 1024, HistoryRetentionPolicy.MAX_BODY_BYTES / 1024)
+        settings.historyMaxMemoryMb = getInt("historyMaxMemoryMb", settings.historyMaxMemoryMb)
+            .coerceIn((HistoryRetentionPolicy.MIN_MEMORY_BYTES / (1024L * 1024L)).toInt(), (HistoryRetentionPolicy.MAX_MEMORY_BYTES / (1024L * 1024L)).toInt())
+        settings.historyMaxDiskMb = getInt("historyMaxDiskMb", settings.historyMaxDiskMb)
+            .coerceIn((HistoryRetentionPolicy.MIN_DISK_BYTES / (1024L * 1024L)).toInt(), (HistoryRetentionPolicy.MAX_DISK_BYTES / (1024L * 1024L)).toInt())
     }
 
     // ── Save ───────────────────────────────────────────────────────────────
@@ -216,6 +230,29 @@ object SettingsRepository {
         // Embedded MCP Server
         putBool("mcpServerEnabled", settings.mcpServerEnabled)
         putInt("mcpServerPort", settings.mcpServerPort.coerceIn(1, 65535))
+
+        // Request Execution History retention bounds
+        putBool("historyCaptureResponseBodies", settings.historyCaptureResponseBodies)
+        putInt(
+            "historyMaxGlobalEntries",
+            settings.historyMaxGlobalEntries.coerceIn(HistoryRetentionPolicy.MIN_GLOBAL_ENTRIES, HistoryRetentionPolicy.MAX_GLOBAL_ENTRIES),
+        )
+        putInt(
+            "historyMaxEntriesPerRequest",
+            settings.historyMaxEntriesPerRequest.coerceIn(HistoryRetentionPolicy.MIN_ENTRIES_PER_REQUEST, HistoryRetentionPolicy.MAX_ENTRIES_PER_REQUEST),
+        )
+        putInt(
+            "historyMaxBodyKb",
+            settings.historyMaxBodyKb.coerceIn(HistoryRetentionPolicy.MIN_BODY_BYTES / 1024, HistoryRetentionPolicy.MAX_BODY_BYTES / 1024),
+        )
+        putInt(
+            "historyMaxMemoryMb",
+            settings.historyMaxMemoryMb.coerceIn((HistoryRetentionPolicy.MIN_MEMORY_BYTES / (1024L * 1024L)).toInt(), (HistoryRetentionPolicy.MAX_MEMORY_BYTES / (1024L * 1024L)).toInt()),
+        )
+        putInt(
+            "historyMaxDiskMb",
+            settings.historyMaxDiskMb.coerceIn((HistoryRetentionPolicy.MIN_DISK_BYTES / (1024L * 1024L)).toInt(), (HistoryRetentionPolicy.MAX_DISK_BYTES / (1024L * 1024L)).toInt()),
+        )
     }
 
     // ── Helpers ────────────────────────────────────────────────────────────

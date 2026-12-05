@@ -3,6 +3,7 @@ package io.github.makeforge.clapi.ui.shared.state
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
+import io.github.makeforge.clapi.core.model.HistoryRetentionPolicy
 import io.github.makeforge.clapi.core.model.opencollection.ExternalSecretType
 import io.github.makeforge.clapi.core.network.gcp.GcpAuthMethod
 import io.github.makeforge.clapi.ui.shared.i18n.AppLanguage
@@ -96,6 +97,12 @@ class AppSettings {
             copy.keeperConnectionStatus = base.keeperConnectionStatus
             copy.mcpServerEnabled = base.mcpServerEnabled
             copy.mcpServerPort = base.mcpServerPort
+            copy.historyCaptureResponseBodies = base.historyCaptureResponseBodies
+            copy.historyMaxGlobalEntries = base.historyMaxGlobalEntries
+            copy.historyMaxEntriesPerRequest = base.historyMaxEntriesPerRequest
+            copy.historyMaxBodyKb = base.historyMaxBodyKb
+            copy.historyMaxMemoryMb = base.historyMaxMemoryMb
+            copy.historyMaxDiskMb = base.historyMaxDiskMb
         }
     }
 
@@ -164,6 +171,23 @@ class AppSettings {
     // Embedded MCP Server
     var mcpServerEnabled       by mutableStateOf(false)
     var mcpServerPort          by mutableStateOf(3333)
+
+    // Request Execution History retention bounds
+    var historyCaptureResponseBodies by mutableStateOf(HistoryRetentionPolicy.DEFAULT_CAPTURE_RESPONSE_BODIES)
+    var historyMaxGlobalEntries      by mutableStateOf(HistoryRetentionPolicy.DEFAULT_MAX_GLOBAL_ENTRIES)
+    var historyMaxEntriesPerRequest  by mutableStateOf(HistoryRetentionPolicy.DEFAULT_MAX_ENTRIES_PER_REQUEST)
+    var historyMaxBodyKb             by mutableStateOf(HistoryRetentionPolicy.DEFAULT_MAX_BODY_BYTES / 1024)
+    var historyMaxMemoryMb           by mutableStateOf((HistoryRetentionPolicy.DEFAULT_MAX_MEMORY_BYTES / (1024L * 1024L)).toInt())
+    var historyMaxDiskMb             by mutableStateOf((HistoryRetentionPolicy.DEFAULT_MAX_DISK_BYTES / (1024L * 1024L)).toInt())
+
+    fun toHistoryRetentionPolicy(): HistoryRetentionPolicy = HistoryRetentionPolicy(
+        captureResponseBodies = historyCaptureResponseBodies,
+        maxGlobalEntries = historyMaxGlobalEntries,
+        maxEntriesPerRequest = historyMaxEntriesPerRequest,
+        maxBodyBytes = historyMaxBodyKb.coerceIn(16, 4_096) * 1024,
+        maxMemoryBytes = historyMaxMemoryMb.coerceIn(5, 256).toLong() * 1024L * 1024L,
+        maxDiskBytes = historyMaxDiskMb.coerceIn(10, 1_024).toLong() * 1024L * 1024L,
+    ).clamped()
 }
 
 enum class KeeperConnectionStatus {

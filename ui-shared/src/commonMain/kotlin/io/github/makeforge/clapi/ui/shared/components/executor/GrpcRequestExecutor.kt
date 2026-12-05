@@ -235,15 +235,10 @@ internal fun sendGrpcRequestInternal(
             bodyOverride = effectiveMessageBody,
         )
 
-        state.recordHistory(
-            requestId = tab.id,
-            method = tab.method,
-            name = tab.name,
-            url = tab.url,
-        )
         state.logNetworkEvent("→ gRPC ${grpcCallRequest.fullMethodName} ${grpcCallRequest.host}:${grpcCallRequest.port}")
 
         val grpcClient = grpcClientFactory(state.settings)
+        val execStartMs = currentTimeMillis()
         try {
             val grpcResp = grpcClient.executeUnary(grpcCallRequest)
             val bodyText = grpcResp.responseJson ?: buildString {
@@ -310,12 +305,58 @@ internal fun sendGrpcRequestInternal(
                 secretResolutionService = secretResolutionService,
                 processEnvProvider = processEnvProvider,
             )
+
+            val (idx, pay) = HistoryCaptureHelper.captureFromTab(
+                state = state,
+                tab = tab,
+                resolvedUrl = "${grpcCallRequest.host}:${grpcCallRequest.port}",
+                sentHeaders = grpcCallRequest.metadata.map { (k, v) -> KeyValueEntry(k, v) },
+                sentBodyType = io.github.makeforge.clapi.core.model.BodyType.JSON,
+                sentBodyText = grpcCallRequest.jsonPayload,
+                protocolExtras = buildMap {
+                    put("grpcMethod", grpcCallRequest.fullMethodName)
+                    tab.protoFilePath?.takeIf { it.isNotBlank() }?.let { put("protoFilePath", it) }
+                },
+                operationLabel = grpcCallRequest.fullMethodName,
+                response = responseDef,
+                errorMessage = if (grpcResp.statusCode != 0) grpcResp.errorMessage else null,
+                assertions = tab.testResults.toList(),
+                resolvedSecrets = resolvedSecrets,
+            )
+            val grpcOutcome = if (grpcResp.statusCode == 0) {
+                io.github.makeforge.clapi.core.model.HistoryOutcome.SUCCESS
+            } else {
+                io.github.makeforge.clapi.core.model.HistoryOutcome.SERVER_ERROR
+            }
+            state.recordExecutionHistory(idx.copy(outcome = grpcOutcome), pay)
         } catch (e: Exception) {
+            val elapsed = (currentTimeMillis() - execStartMs).coerceAtLeast(0L)
             if (e is kotlinx.coroutines.CancellationException) {
                 state.log("Request cancelled", LogLevel.WARNING)
+                val (idx, pay) = HistoryCaptureHelper.captureFromTab(
+                    state = state,
+                    tab = tab,
+                    resolvedUrl = "${grpcCallRequest.host}:${grpcCallRequest.port}",
+                    operationLabel = grpcCallRequest.fullMethodName,
+                    cancelled = true,
+                    durationMs = elapsed,
+                    resolvedSecrets = resolvedSecrets,
+                )
+                state.recordExecutionHistoryAsync(idx, pay)
             } else {
-                tab.lastError = e.message ?: "Unknown error"
-                state.log("✗ ${e.message ?: "Unknown error"}", LogLevel.ERROR)
+                val errMsg = e.message ?: "Unknown error"
+                tab.lastError = errMsg
+                state.log("✗ $errMsg", LogLevel.ERROR)
+                val (idx, pay) = HistoryCaptureHelper.captureFromTab(
+                    state = state,
+                    tab = tab,
+                    resolvedUrl = "${grpcCallRequest.host}:${grpcCallRequest.port}",
+                    operationLabel = grpcCallRequest.fullMethodName,
+                    errorMessage = errMsg,
+                    durationMs = elapsed,
+                    resolvedSecrets = resolvedSecrets,
+                )
+                state.recordExecutionHistoryAsync(idx, pay)
             }
             } finally {
                 runCatching { grpcClient.shutdown() }

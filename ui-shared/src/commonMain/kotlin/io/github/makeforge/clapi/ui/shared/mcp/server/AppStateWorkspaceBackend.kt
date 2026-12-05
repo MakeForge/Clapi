@@ -22,9 +22,13 @@ import io.github.makeforge.clapi.mcp.server.backend.ExportResultDto
 import io.github.makeforge.clapi.mcp.server.backend.GitSyncInput
 import io.github.makeforge.clapi.mcp.server.backend.GitSyncResultDto
 import io.github.makeforge.clapi.mcp.server.backend.HeadlessWorkspaceBackend
+import io.github.makeforge.clapi.mcp.server.backend.HistoryInspectResultDto
+import io.github.makeforge.clapi.mcp.server.backend.HistoryListResultDto
 import io.github.makeforge.clapi.mcp.server.backend.ImportSpecInput
+import io.github.makeforge.clapi.mcp.server.backend.InspectHistoryInput
 import io.github.makeforge.clapi.mcp.server.backend.InspectResponseInput
 import io.github.makeforge.clapi.mcp.server.backend.InspectResponseResultDto
+import io.github.makeforge.clapi.mcp.server.backend.ListHistoryInput
 import io.github.makeforge.clapi.mcp.server.backend.MASKED_SECRET_PLACEHOLDER
 import io.github.makeforge.clapi.mcp.server.backend.ManageCollectionInput
 import io.github.makeforge.clapi.mcp.server.backend.ManageFolderInput
@@ -91,6 +95,7 @@ class AppStateWorkspaceBackend(
             apiClient = customApiClient,
             grpcClient = NetworkClientFactory.buildGrpcClient(appState.settings),
             gitRepositoryManager = appState.gitRepositoryManager,
+            executionHistoryStore = appState.executionHistoryStore,
         )
     }
 
@@ -421,6 +426,7 @@ class AppStateWorkspaceBackend(
                 focusTab = true,
             )
         }
+        appState.refreshExecutionHistoryFromStore()
         res
     }
 
@@ -434,7 +440,7 @@ class AppStateWorkspaceBackend(
         if (node.isFolder) return null
         appState.expandNodeInTree(node.id)
         val existingIdx = appState.openTabs.indexOfFirst { tab ->
-            !tab.isFolderTab && !tab.isCollectionTab && (
+            !tab.isFolderTab && !tab.isCollectionTab && !tab.isHistorySnapshotTab && (
                 tab.id == node.id ||
                     tab.id == id ||
                     (node.requestRef != null && tab.requestRef == node.requestRef) ||
@@ -472,13 +478,17 @@ class AppStateWorkspaceBackend(
         val name = node?.name ?: result.slashPath.substringAfterLast('/')
         val url = node?.url.orEmpty()
 
-        appState.recordHistory(
+        // Keep legacy historyItems mirrored without creating a duplicate store entry
+        val legacyItem = io.github.makeforge.clapi.ui.shared.state.HistoryItem(
             requestId = resolvedId,
             method = method,
             name = name,
             url = url,
-            aliasRequestIds = setOf(result.requestId),
+            timestamp = result.executedAtEpochMillis,
+            collectionId = appState.findCollectionIdForRequest(resolvedId),
         )
+        appState.historyItems.removeAll { it.requestId == resolvedId || it.requestId == result.requestId }
+        appState.historyItems.add(0, legacyItem)
 
         val methodLabel = node?.method?.name ?: node?.kind?.name ?: "REQ"
         val targetLabel = url.takeIf { it.isNotBlank() } ?: result.slashPath
@@ -529,7 +539,7 @@ class AppStateWorkspaceBackend(
 
         if (openTabIfMissing || focusTab) {
             val existingIdx = appState.openTabs.indexOfFirst { tab ->
-                !tab.isFolderTab && !tab.isCollectionTab && (
+                !tab.isFolderTab && !tab.isCollectionTab && !tab.isHistorySnapshotTab && (
                     tab.id == resolvedId ||
                         tab.id == result.requestId ||
                         tab.requestRef == resolvedId ||
@@ -547,7 +557,7 @@ class AppStateWorkspaceBackend(
         }
 
         val matchingTabs = appState.openTabs.filter { tab ->
-            !tab.isFolderTab && !tab.isCollectionTab && (
+            !tab.isFolderTab && !tab.isCollectionTab && !tab.isHistorySnapshotTab && (
                 tab.id == resolvedId ||
                     tab.id == result.requestId ||
                     tab.requestRef == resolvedId ||
@@ -737,6 +747,7 @@ class AppStateWorkspaceBackend(
                 echoToConsole = true,
             )
         }
+        appState.refreshExecutionHistoryFromStore()
         suite
     }
 
@@ -774,5 +785,15 @@ class AppStateWorkspaceBackend(
                 message = it.message,
             )
         }
+    }
+
+    override suspend fun listHistory(input: ListHistoryInput): HistoryListResultDto = syncMutex.withLock {
+        syncFromAppStateToDelegate()
+        delegate.listHistory(input)
+    }
+
+    override suspend fun inspectHistory(input: InspectHistoryInput): HistoryInspectResultDto = syncMutex.withLock {
+        syncFromAppStateToDelegate()
+        delegate.inspectHistory(input)
     }
 }

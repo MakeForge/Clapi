@@ -100,6 +100,28 @@ fun connectWebSocketTab(
 
     state.log("Connecting to WebSocket: $resolvedUrl", LogLevel.INFO)
     WebSocketClientManager.default.connect(tab.id, config)
+    val (wsIdx, wsPay) = HistoryCaptureHelper.captureFromTab(
+        state = state,
+        tab = tab,
+        resolvedUrl = resolvedUrl,
+        sentHeaders = headersMap.map { (k, v) -> io.github.makeforge.clapi.core.model.KeyValueEntry(k, v) },
+        operationLabel = "WS Connect",
+        response = io.github.makeforge.clapi.core.model.ResponseDefinition(
+            requestId = tab.id,
+            statusCode = 101,
+            statusText = "WebSocket Connect Initiated",
+            headers = emptyList(),
+            cookies = emptyList(),
+            bodyText = "",
+            contentType = null,
+            executedAtEpochMillis = io.github.makeforge.clapi.ui.shared.platform.currentTimeMillis(),
+            metrics = io.github.makeforge.clapi.core.model.ResponseMetrics(101, 0L, 0L),
+        ),
+    )
+    state.recordExecutionHistoryAsync(
+        wsIdx.copy(outcome = io.github.makeforge.clapi.core.model.HistoryOutcome.SUCCESS),
+        wsPay,
+    )
 }
 
 fun disconnectWebSocketTab(tab: RequestTabState) {

@@ -1,6 +1,8 @@
 package io.github.makeforge.clapi.core.storage.opencollection
 
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 actual fun readTextFile(path: String): String = File(path).readText()
 
@@ -67,5 +69,49 @@ actual fun copyProtoFilesFromDirectory(sourceDir: String, destinationDir: String
         true
     } catch (_: Exception) {
         false
+    }
+}
+
+actual fun listFilesInDirectory(directoryPath: String): List<String> {
+    val dir = File(directoryPath)
+    if (!dir.exists() || !dir.isDirectory) return emptyList()
+    return dir.listFiles()?.filter { it.isFile }?.map { it.absolutePath }.orEmpty()
+}
+
+actual fun fileSizeBytes(path: String): Long {
+    val file = File(path)
+    return if (file.exists() && file.isFile) file.length() else 0L
+}
+
+actual fun deleteDirectoryRecursively(directoryPath: String): Boolean {
+    val dir = File(directoryPath)
+    if (!dir.exists()) return true
+    return dir.deleteRecursively()
+}
+
+actual fun writeTextFileAtomic(path: String, content: String) {
+    val target = File(path)
+    target.parentFile?.mkdirs()
+    val tmp = File(target.parentFile, ".${target.name}.${System.nanoTime()}.tmp")
+    try {
+        tmp.writeText(content)
+        try {
+            Files.move(
+                tmp.toPath(),
+                target.toPath(),
+                StandardCopyOption.REPLACE_EXISTING,
+                StandardCopyOption.ATOMIC_MOVE,
+            )
+        } catch (_: Exception) {
+            Files.move(
+                tmp.toPath(),
+                target.toPath(),
+                StandardCopyOption.REPLACE_EXISTING,
+            )
+        }
+    } finally {
+        if (tmp.exists()) {
+            runCatching { tmp.delete() }
+        }
     }
 }

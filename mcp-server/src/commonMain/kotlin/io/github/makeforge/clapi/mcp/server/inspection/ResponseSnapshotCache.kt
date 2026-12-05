@@ -112,6 +112,7 @@ class ResponseSnapshotCache(
                     _binary = true,
                     _totalBytes = snapshot.totalBytes,
                     _hint = null,
+                    executionId = snapshot.executionId,
                 )
             }
 
@@ -147,6 +148,7 @@ class ResponseSnapshotCache(
                 _binary = false,
                 _totalBytes = totalBytes,
                 _hint = hint,
+                executionId = snapshot.executionId,
             )
         }
 

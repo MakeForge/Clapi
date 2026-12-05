@@ -2,9 +2,14 @@
 package io.github.makeforge.clapi.ui.shared.persistence
 
 import androidx.compose.runtime.toMutableStateList
+import io.github.makeforge.clapi.core.model.ExecutionHistoryIndexEntry
+import io.github.makeforge.clapi.core.model.HistoryExecutionSource
+import io.github.makeforge.clapi.core.model.HistoryOutcome
 import io.github.makeforge.clapi.core.model.RequestKind
 import io.github.makeforge.clapi.core.model.opencollection.FolderItem
 import io.github.makeforge.clapi.core.model.storage.StorageType
+import io.github.makeforge.clapi.core.storage.history.DefaultExecutionHistoryStore
+import io.github.makeforge.clapi.core.storage.history.ExecutionHistoryStore
 import io.github.makeforge.clapi.core.storage.opencollection.CanonicalCollectionRepository
 import io.github.makeforge.clapi.core.storage.opencollection.CollectionStorageException
 import io.github.makeforge.clapi.core.storage.opencollection.CollectionValidationException
@@ -36,10 +41,14 @@ object WorkspaceRepository {
             field = value
             if (value is DefaultCanonicalCollectionRepository) {
                 privateStateRepository = PrivateStateRepository(baseDirectory = value.baseDirectory)
+                executionHistoryStore = DefaultExecutionHistoryStore(baseDirectory = value.baseDirectory)
             }
         }
 
     var privateStateRepository: PrivateStateRepository = PrivateStateRepository()
+    var executionHistoryStore: ExecutionHistoryStore = DefaultExecutionHistoryStore(
+        baseDirectory = (canonicalRepository as? DefaultCanonicalCollectionRepository)?.baseDirectory,
+    )
 
     private var lastReportedSaveError: String? = null
 
@@ -282,6 +291,38 @@ object WorkspaceRepository {
 
                 state.collectionExpandedState.clear()
                 state.collectionExpandedState.putAll(privateState.expandedState)
+            }
+
+            // Initialize bounded ExecutionHistoryStore with user's persisted retention policy
+            // and perform one-time migration of legacy private-state history items if needed.
+            state.executionHistoryStore = executionHistoryStore
+            val legacyEntries = privateState?.history.orEmpty().map { legacy ->
+                val legacyItem = legacy.toHistoryItem()
+                ExecutionHistoryIndexEntry(
+                    executionId = "legacy-${legacyItem.requestId}-${legacyItem.timestamp}",
+                    originRequestId = legacyItem.requestId,
+                    isAdHoc = false,
+                    collectionId = legacyItem.collectionId,
+                    folderPath = legacyItem.folderPath,
+                    source = HistoryExecutionSource.UI,
+                    kind = RequestKind.HTTP,
+                    method = legacyItem.method,
+                    name = legacyItem.name,
+                    sanitizedUrl = legacyItem.url,
+                    executedAtEpochMs = legacyItem.timestamp,
+                    statusCode = null,
+                    statusText = "",
+                    outcome = HistoryOutcome.SUCCESS,
+                    hasPayload = false,
+                )
+            }
+            runBlocking {
+                executionHistoryStore.updatePolicy(state.settings.toHistoryRetentionPolicy())
+                val report = executionHistoryStore.initialize(legacyEntries)
+                if (report.recoveredFromCorruption && !report.warningMessage.isNullOrBlank()) {
+                    state.log(report.warningMessage!!, io.github.makeforge.clapi.ui.shared.state.LogLevel.WARNING)
+                }
+                state.refreshExecutionHistoryFromStore()
             }
         }
     }

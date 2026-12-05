@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.makeforge.clapi.core.model.RequestKind
 import io.github.makeforge.clapi.core.model.ResponseDefinition
+import io.github.makeforge.clapi.ui.shared.components.history.ResponseHistoryDropdownButton
 import io.github.makeforge.clapi.ui.shared.generated.resources.Res
 import io.github.makeforge.clapi.ui.shared.generated.resources.ic_close
 import io.github.makeforge.clapi.ui.shared.generated.resources.ic_close_fullscreen
@@ -89,6 +90,11 @@ fun ResponseViewer(
             .testTag("response-viewer"),
     ) {
         val response = tab.response
+        val historyRequestId = if (!tab.isHistorySnapshotTab) {
+            state?.findRequestNodeForTab(tab)?.id ?: tab.id
+        } else {
+            null
+        }
 
         if (response == null) {
             EmptyResponseHeader(
@@ -97,6 +103,8 @@ fun ResponseViewer(
                 onDetach = actualOnDetach,
                 onReattach = actualOnReattach,
                 onClose = actualOnClose,
+                historyRequestId = historyRequestId,
+                state = state,
             )
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 EmptyResponseState(tab)
@@ -110,6 +118,8 @@ fun ResponseViewer(
                 onDetach = actualOnDetach,
                 onReattach = actualOnReattach,
                 onClose = actualOnClose,
+                historyRequestId = historyRequestId,
+                state = state,
             )
 
             if (!tab.lastError.isNullOrBlank()) {
@@ -228,6 +238,8 @@ private fun EmptyResponseHeader(
     onDetach: (() -> Unit)?,
     onReattach: (() -> Unit)?,
     onClose: (() -> Unit)?,
+    historyRequestId: String? = null,
+    state: AppState? = null,
 ) {
     Row(
         modifier = Modifier
@@ -236,8 +248,16 @@ private fun EmptyResponseHeader(
             .padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp)
             .testTag("response-empty-header"),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Spacer(Modifier.weight(1f))
+
+        if (historyRequestId != null && state != null) {
+            ResponseHistoryDropdownButton(
+                requestId = historyRequestId,
+                state = state,
+            )
+        }
 
         ResponseMoreActionsButton(
             isDetached = isDetached,
@@ -259,6 +279,8 @@ private fun ResponseStatusBar(
     onDetach: (() -> Unit)?,
     onReattach: (() -> Unit)?,
     onClose: (() -> Unit)?,
+    historyRequestId: String? = null,
+    state: AppState? = null,
 ) {
     SelectionContainer {
         Row(
@@ -302,13 +324,24 @@ private fun ResponseStatusBar(
             Spacer(Modifier.weight(1f))
 
             DisableSelection {
-                ResponseMoreActionsButton(
-                    isDetached = isDetached,
-                    onCollapse = onCollapse,
-                    onDetach = onDetach,
-                    onReattach = onReattach,
-                    onClose = onClose,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    if (historyRequestId != null && state != null) {
+                        ResponseHistoryDropdownButton(
+                            requestId = historyRequestId,
+                            state = state,
+                        )
+                    }
+                    ResponseMoreActionsButton(
+                        isDetached = isDetached,
+                        onCollapse = onCollapse,
+                        onDetach = onDetach,
+                        onReattach = onReattach,
+                        onClose = onClose,
+                    )
+                }
             }
         }
     }
