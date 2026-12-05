@@ -51,6 +51,10 @@ Clapi's MCP Server exposes structured tools covering workspace management, multi
 - **`clapi_export_collection`**: Export a collection to sanitized `opencollection-yaml`, `opencollection-json`, `openapi-yaml`, or `openapi-json`.
 - **`clapi_git_sync`**: Execute `status`, `commit`, `pull`, or `push` on a Git-backed collection.
 
+## Bundled Reference Documentation
+
+- **`clapi_docs`**: Browse (`action: "list"`), search (`action: "search"` with ranked keyword scoring, matched headings, and snippets), or read (`action: "read"` with optional `section` heading extraction) bundled Clapi reference documentation covering the `clapi.*` scripting API, built-in and V8 dynamic/Faker variables, `clapiMock: "1.0.0"` YAML templates, environment inheritance, secret managers, Git sync, and protocol specifics.
+
 ## Mock Servers (HTTP, GraphQL & gRPC)
 
 Clapi's local [Mock Servers](/automation/mock-servers/) are designed **agent-first**: AI coding assistants can inspect the exact `clapiMock: "1.0.0"` schema and protocol examples (`clapi://mocks/schema`), create or validate mock servers, patch individual HTTP routes, GraphQL operations, or gRPC unary methods without rewriting whole files, control server lifecycle strictly on `127.0.0.1`, and inspect sanitized unmatched traffic in real time.

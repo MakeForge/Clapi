@@ -49,7 +49,7 @@ class ClapiMcpServerProtocolTest {
     private val json = Json { ignoreUnknownKeys = true }
 
     @Test
-    fun `exposes all 28 tools 6 static resources 7 resource templates and 5 prompts`() = runTest {
+    fun `exposes all 29 tools 7 static resources 8 resource templates and 5 prompts`() = runTest {
         val backend = HeadlessWorkspaceBackend()
         backend.manageCollection(ManageCollectionInput(action = "create", name = "Demo"))
         val req = backend.upsertRequest(
@@ -73,19 +73,19 @@ class ClapiMcpServerProtocolTest {
         assertNotNull(initRes.capabilities.resources)
         assertNotNull(initRes.capabilities.prompts)
 
-        // 2. Tools list (28 tools including 8 mock server tools)
+        // 2. Tools list (29 tools including 8 mock server tools and clapi_docs)
         val toolsResp = server.handleJsonRpc("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""")
         val toolsRes = json.decodeFromJsonElement(McpListToolsResult.serializer(), toolsResp!!["result"]!!)
-        assertEquals(28, toolsRes.tools.size)
+        assertEquals(29, toolsRes.tools.size)
 
         // 3. Static resources & templates
         val resResp = server.handleJsonRpc("""{"jsonrpc":"2.0","id":3,"method":"resources/list"}""")
         val resList = json.decodeFromJsonElement(McpListResourcesResult.serializer(), resResp!!["result"]!!)
-        assertEquals(6, resList.resources.size)
+        assertEquals(7, resList.resources.size)
 
         val tplResp = server.handleJsonRpc("""{"jsonrpc":"2.0","id":4,"method":"resources/templates/list"}""")
         val tplList = json.decodeFromJsonElement(McpListResourceTemplatesResult.serializer(), tplResp!!["result"]!!)
-        assertEquals(7, tplList.resourceTemplates.size)
+        assertEquals(8, tplList.resourceTemplates.size)
 
         // 4. Prompts list & get
         val promptsResp = server.handleJsonRpc("""{"jsonrpc":"2.0","id":5,"method":"prompts/list"}""")

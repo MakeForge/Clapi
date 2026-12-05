@@ -45,6 +45,13 @@ Clapi exposes read-only `clapi://` resources and URI templates so AI coding assi
 | `clapi://mocks/{mockId}` | Full mock server YAML definition (`rawYaml`, `revision`, summary status, and any `validationIssues`). Accepts UUID or case-insensitive display name. |
 | `clapi://mocks/{mockId}/traffic` | Recent sanitized incoming HTTP, GraphQL, or gRPC traffic entries recorded by the mock server (newest-first; sensitive HTTP headers, gRPC metadata/trailers, and known secret values scrubbed by `SecretSanitizer`). |
 
+## Reference Documentation
+
+| Resource URI / Template | Description |
+| :--- | :--- |
+| `clapi://docs` | Compact JSON catalog of bundled Clapi reference documentation pages (`slug`, `title`, `description`, `category`, `headings`, and `charCount`), compiled at build time directly from `docs/`. |
+| `clapi://docs/{slug}` | Cleaned Markdown content (`text/markdown`) of a specific Clapi documentation page (for example, `clapi://docs/automation/api-reference` or `clapi://docs/organization/environments/dynamic-variables`). |
+
 ## Next Steps
 
 - See [MCP Server Tools](/automation/mcp-server/tools) for write, execution, Git sync, and mock server automation tools.

@@ -27,6 +27,7 @@ import io.github.makeforge.clapi.core.model.McpToolsCapability
 import io.github.makeforge.clapi.mcp.server.backend.McpWorkspaceBackend
 import io.github.makeforge.clapi.mcp.server.prompts.McpPromptRegistry
 import io.github.makeforge.clapi.mcp.server.resources.McpResourceRegistry
+import io.github.makeforge.clapi.mcp.server.tools.DocsTools
 import io.github.makeforge.clapi.mcp.server.tools.EnvironmentTools
 import io.github.makeforge.clapi.mcp.server.tools.ExecutionTools
 import io.github.makeforge.clapi.mcp.server.tools.HistoryTools
@@ -109,6 +110,7 @@ class ClapiMcpServer(
             HistoryTools.tools +
             SyncImportExportTools.tools +
             MockServerTools.tools +
+            DocsTools.tools +
             extraToolProviders.flatMap { it.tools }
 
     /**
@@ -223,7 +225,7 @@ class ClapiMcpServer(
                 version = serverVersion,
                 title = "Clapi API Client MCP Server",
             ),
-            instructions = "Clapi MCP Server exposing multi-protocol API collections, environments, request execution, response inspection, and zero-exfiltration secret sanitization.",
+            instructions = "Clapi MCP Server exposing multi-protocol API collections, environments, request execution, response inspection, local mock servers, bundled Clapi reference docs (clapi_docs / clapi://docs), and zero-exfiltration secret sanitization.",
         )
         return encodeResult(id, json.encodeToJsonElement(McpInitializeResult.serializer(), result))
     }
@@ -246,6 +248,7 @@ class ClapiMcpServer(
                 ?: HistoryTools.handleToolCall(toolName, args, backend)
                 ?: SyncImportExportTools.handleToolCall(toolName, args, backend)
                 ?: MockServerTools.handleToolCall(toolName, args, backend)
+                ?: DocsTools.handleToolCall(toolName, args, backend)
                 ?: extraToolProviders.firstNotNullOfOrNull { it.handleToolCall(toolName, args, backend) }
                 ?: return encodeError(id, JsonRpcErrorCodes.INVALID_PARAMS, "Unknown tool: $toolName")
         } catch (e: Exception) {

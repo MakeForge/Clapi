@@ -32,7 +32,7 @@ Press **`Ctrl + Space`** inside any variable-aware input field (URL address bar,
 
 ## Variable Resolution Hierarchy
 
-When a variable <code v-pre><code v-pre>{{myVar}}</code></code> is evaluated, Clapi resolves it in order from narrowest to broadest scope:
+When a variable <code v-pre>{{myVar}}</code> is evaluated, Clapi resolves it in order from narrowest to broadest scope:
 
 ```
 [Request Local] ──> [Folder Scope] ──> [Collection Scope] ──> [Active Environment] ──> [Global Scope]
