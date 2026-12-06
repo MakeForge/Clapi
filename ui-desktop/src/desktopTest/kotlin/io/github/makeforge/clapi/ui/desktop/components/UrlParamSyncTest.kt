@@ -3,7 +3,7 @@ package io.github.makeforge.clapi.ui.shared.components
 
 import io.github.makeforge.clapi.ui.shared.components.executor.*
 
-import io.github.makeforge.clapi.ui.shared.state.RequestTabState
+import io.github.makeforge.clapi.ui.shared.state.*
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue

@@ -85,52 +85,23 @@ internal fun McpSectionTabBar(
     labels: List<String>,
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(ClapiColors.Surface)
-            .testTag("mcp-tabs"),
-    ) {
-        Row(Modifier.fillMaxWidth().height(36.dp)) {
-            labels.forEachIndexed { index, title ->
-                val selected = index == selectedIndex
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clickable { onSelect(index) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        title,
-                        fontSize = 12.sp,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (selected) ClapiColors.Primary else ClapiColors.OnSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 4.dp),
-                    )
-                    if (selected) {
-                        Box(
-                            Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth()
-                                .height(2.dp)
-                                .background(ClapiColors.Primary),
-                        )
-                    }
-                }
-            }
-        }
-        Box(
-            Modifier
-                .align(Alignment.BottomStart)
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(ClapiColors.Border),
-        )
-    }
+    io.github.makeforge.clapi.ui.shared.components.editor.EditorSubTabBar(
+        tabs = labels.mapIndexed { index, title ->
+            io.github.makeforge.clapi.ui.shared.components.editor.EditorSubTabItem(
+                id = index,
+                label = title,
+                testTag = "mcp-tab-$index",
+            )
+        },
+        selectedTab = selectedIndex,
+        onTabSelected = onSelect,
+        modifier = modifier,
+        barTestTag = "mcp-tabs",
+        rowTestTag = "mcp-tabs-row",
+        scrollbarTestTag = "mcp-tabs-scrollbar",
+    )
 }
 
 @Composable

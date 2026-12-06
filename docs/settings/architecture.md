@@ -42,7 +42,7 @@ Clapi is engineered as a modular **Kotlin Multiplatform (KMP)** desktop applicat
 
 Clapi utilizes observable state holders without Android lifecycles:
 - **`AppState`**: Root observable state managing active tabs, loaded collections, active environment, and dialog states.
-- **`RequestTabState`**: Encapsulates the complete mutable state of an individual tab (method, URL, headers, body, auth, and response snapshot).
+- **`RequestTabState`**: Thin universal tab shell (identity, folder/collection metadata, dirty tracking, and lifecycle disposal) delegating all protocol-specific fields to an isolated sealed **`TabPayload`** subtype (`HttpTabPayload`, `GrpcTabPayload`, `GraphQlTabPayload`, `WebSocketTabPayload`, `RabbitMqTabPayload`, `McpTabPayload`, `FolderTabPayload`, `CollectionTabPayload`, `MockServerTabPayload`, `HistorySnapshotTabPayload`) composed from reusable capability slices (`AuthState`, `ScriptsState`, `HttpBodyState`, `MessageVariantsState`, `HttpResponseState`, `RetryConfigState`).
 - **`WorkspaceRepository`**: Persists tab state, open collections, and window dimensions to disk upon workspace modification.
 
 ## Asynchronous Logging Subsystem

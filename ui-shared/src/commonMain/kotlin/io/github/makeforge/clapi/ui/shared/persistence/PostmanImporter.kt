@@ -8,9 +8,9 @@ import io.github.makeforge.clapi.core.model.FormEntryType
 import io.github.makeforge.clapi.core.model.HttpMethodType
 import io.github.makeforge.clapi.core.model.KeyValueEntry
 import io.github.makeforge.clapi.core.model.opencollection.OpenCollectionDocument
-import io.github.makeforge.clapi.ui.shared.components.encodeOrderedQuery
-import io.github.makeforge.clapi.ui.shared.components.joinRequestUrl
-import io.github.makeforge.clapi.ui.shared.components.splitRequestUrl
+import io.github.makeforge.clapi.ui.shared.state.encodeOrderedQuery
+import io.github.makeforge.clapi.ui.shared.state.joinRequestUrl
+import io.github.makeforge.clapi.ui.shared.state.splitRequestUrl
 import io.github.makeforge.clapi.ui.shared.platform.generateUuid
 import io.github.makeforge.clapi.ui.shared.state.CollectionNode
 import io.github.makeforge.clapi.ui.shared.state.FormDataEntryState

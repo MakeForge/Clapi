@@ -17,7 +17,7 @@ import io.github.makeforge.clapi.core.network.oauth2.OAuth2Exception
 import io.github.makeforge.clapi.core.network.oauth2.OAuth2TokenClient
 import io.github.makeforge.clapi.core.network.oauth2.OAuth2TokenManager
 import io.github.makeforge.clapi.core.network.oauth2.OAuth2TokenState
-import io.github.makeforge.clapi.ui.shared.components.splitRequestUrl
+import io.github.makeforge.clapi.ui.shared.state.splitRequestUrl
 import io.github.makeforge.clapi.ui.shared.platform.currentTimeMillis
 import io.github.makeforge.clapi.ui.shared.state.AppState
 import io.github.makeforge.clapi.ui.shared.state.HeaderKind

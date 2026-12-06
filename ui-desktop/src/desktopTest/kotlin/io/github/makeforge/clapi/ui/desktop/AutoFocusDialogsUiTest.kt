@@ -20,7 +20,7 @@ import io.github.makeforge.clapi.ui.shared.components.SelectProtoFileDialog
 import io.github.makeforge.clapi.ui.shared.components.dialogs.env.EnvironmentEditDialog
 import io.github.makeforge.clapi.ui.shared.components.sidebar.RenameItemDialog
 import io.github.makeforge.clapi.ui.shared.components.variable.VariableEditorPopup
-import io.github.makeforge.clapi.ui.shared.components.websocket.RenameVariantDialog
+import io.github.makeforge.clapi.ui.shared.components.editor.RenameVariantDialog
 import io.github.makeforge.clapi.ui.shared.state.AppState
 import io.github.makeforge.clapi.ui.shared.state.CollectionNode
 import io.github.makeforge.clapi.ui.shared.state.EnvState

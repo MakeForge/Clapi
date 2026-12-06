@@ -10,6 +10,27 @@ enum class RequestEditorTab(val label: String) {
     VARIABLES("Variables")
 }
 
+enum class FolderEditorTab(val label: String) {
+    VARIABLES("Variables"),
+    HEADERS("Headers"),
+    AUTH("Auth"),
+    PRE_REQUEST("Pre-request"),
+    TESTS("Post-request"),
+}
+
+enum class MessagePayloadFormat(val value: String) {
+    TEXT("text"),
+    JSON("json"),
+    XML("xml"),
+    BINARY("binary");
+
+    companion object {
+        fun fromValue(raw: String?): MessagePayloadFormat =
+            entries.firstOrNull { it.value.equals(raw, ignoreCase = true) || it.name.equals(raw, ignoreCase = true) }
+                ?: TEXT
+    }
+}
+
 enum class CollectionEditorTab(val label: String) {
     INFO("Info"),
     STORAGE("Storage"),

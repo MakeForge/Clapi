@@ -10,6 +10,7 @@ import io.github.makeforge.clapi.core.scripting.RequestContext
 import io.github.makeforge.clapi.ui.shared.state.AppState
 import io.github.makeforge.clapi.ui.shared.state.LogLevel
 import io.github.makeforge.clapi.ui.shared.state.RequestTabState
+import io.github.makeforge.clapi.ui.shared.state.tab.toWebSocketMessageType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -133,8 +134,9 @@ fun sendWebSocketMessage(
     state: AppState,
     tab: RequestTabState,
 ) {
-    val rawPayload = tab.webSocketOutgoingMessage
-    val format = tab.effectiveWebSocketFormat
+    val ws = tab.webSocketPayload ?: return
+    val rawPayload = ws.messageVariants.effectivePayload
+    val format = ws.messageVariants.effectiveFormat.toWebSocketMessageType()
     val layers = state.activeVariableLayers(tab)
     val dynamicVars = state.activeDynamicVariables(tab)
     val reqContext = RequestContext(

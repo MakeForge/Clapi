@@ -6,7 +6,7 @@ import io.github.makeforge.clapi.core.model.AuthType
 import io.github.makeforge.clapi.core.model.BodyType
 import io.github.makeforge.clapi.server.module
 import io.github.makeforge.clapi.ui.shared.components.executor.sendRequest
-import io.github.makeforge.clapi.ui.shared.components.syncParamsFromUrl
+import io.github.makeforge.clapi.ui.shared.state.syncParamsFromUrl
 import io.github.makeforge.clapi.ui.shared.persistence.ImportExportRepository
 import io.github.makeforge.clapi.ui.shared.state.AppState
 import io.github.makeforge.clapi.ui.shared.state.MutableKeyValue

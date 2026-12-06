@@ -669,10 +669,11 @@ class AppStateWorkspaceBackend(
                 }
             }
             matchingTabs.forEach { tab ->
-                tab.rabbitMqError = res.error
-                val cap = tab.rabbitMqSettings.maxTimelineMessages.coerceIn(1, 5000)
+                val rmq = tab.rabbitMqPayload ?: return@forEach
+                rmq.runtime.error = res.error
+                val cap = rmq.settings.maxTimelineMessages.coerceIn(1, 5000)
                 res.messages.forEach { m ->
-                    tab.rabbitMqMessages.add(
+                    rmq.runtime.messages.add(
                         RabbitMqDeliveryMessage(
                             id = generateUuid(),
                             timestampEpochMillis = m.timestamp,
@@ -700,8 +701,8 @@ class AppStateWorkspaceBackend(
                         )
                     )
                 }
-                while (tab.rabbitMqMessages.size > cap) {
-                    tab.rabbitMqMessages.removeAt(0)
+                while (rmq.runtime.messages.size > cap) {
+                    rmq.runtime.messages.removeAt(0)
                 }
             }
         }

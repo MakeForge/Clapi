@@ -75,6 +75,7 @@ import io.github.makeforge.clapi.ui.shared.components.SidebarResizeDivider
 import io.github.makeforge.clapi.ui.shared.components.VerticalSplitPane
 import io.github.makeforge.clapi.ui.shared.components.RabbitMqRequestEditor
 import io.github.makeforge.clapi.ui.shared.components.WebSocketRequestEditor
+import io.github.makeforge.clapi.ui.shared.components.editor.WorkspaceTabContent
 import io.github.makeforge.clapi.ui.shared.components.executor.saveRequest
 import io.github.makeforge.clapi.ui.shared.components.executor.sendRequest
 import io.github.makeforge.clapi.ui.shared.components.history.HistorySnapshotView
@@ -139,12 +140,12 @@ fun MainScreen(
 
     val requestCloseTab: (Int) -> Unit = { index ->
         val tab = state.openTabs.getOrNull(index)
-        if (tab == null) {
-            Unit
-        } else if (tab.isDirty) {
-            dirtyCloseTabIndex = index
-        } else {
-            state.closeTab(index)
+        if (tab != null) {
+            if (tab.isDirty) {
+                dirtyCloseTabIndex = index
+            } else {
+                state.closeTab(index)
+            }
         }
     }
 
@@ -553,162 +554,14 @@ private fun ColumnScope.HttpWorkspaceContent(
                                 }
                             },
                     ) {
-                        if (tab.isHistorySnapshotTab) {
-                            key(tab.id) {
-                                HistorySnapshotView(
-                                    tab = tab,
-                                    state = state,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            }
-                        } else if (tab.isMockServerTab) {
-                            key(tab.id) {
-                                MockServerEditor(
-                                    tab = tab,
-                                    state = state,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            }
-                        } else if (tab.kind == RequestKind.FOLDER) {
-                            key(tab.id) {
-                                FolderEditor(
-                                    tab = tab,
-                                    state = state,
-                                    onSave = { saveRequest(scope, state, tab) },
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            }
-                        } else if (tab.kind == RequestKind.COLLECTION) {
-                            key(tab.id) {
-                                CollectionEditor(
-                                    tab = tab,
-                                    state = state,
-                                    onSave = { saveRequest(scope, state, tab) },
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            }
-                        } else if (tab.kind == RequestKind.WEBSOCKET) {
-                            key(tab.id) {
-                                WebSocketRequestEditor(
-                                    tab = tab,
-                                    state = state,
-                                    onSave = { saveRequest(scope, state, tab) },
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            }
-                        } else if (tab.kind == RequestKind.RABBITMQ) {
-                            key(tab.id) {
-                                RabbitMqRequestEditor(
-                                    tab = tab,
-                                    state = state,
-                                    onSave = { saveRequest(scope, state, tab) },
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            }
-                        } else if (tab.kind == RequestKind.MCP) {
-                            if (state.isResponseCollapsed || state.isResponseDetached) {
-                                Row(modifier = Modifier.fillMaxSize().testTag("mcp-workspace")) {
-                                    Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                                        McpPanel(state, tab)
-                                    }
-                                    if (state.isResponseCollapsed) {
-                                        CollapsedResponseStrip(
-                                            onExpand = { state.expandResponse() },
-                                            modifier = Modifier.fillMaxHeight(),
-                                        )
-                                    }
-                                }
-                            } else if (state.settings.responseLayout == ResponseLayout.RIGHT) {
-                                HorizontalSplitPane(
-                                    modifier = Modifier.fillMaxSize().testTag("mcp-workspace"),
-                                    splitFraction = state.requestResponseSplit,
-                                    onSplitChanged = { state.requestResponseSplit = it },
-                                    first = { McpPanel(state, tab) },
-                                    second = { McpWorkspaceResponse(state, tab) },
-                                )
-                            } else {
-                                VerticalSplitPane(
-                                    modifier = Modifier.fillMaxSize().testTag("mcp-workspace"),
-                                    splitFraction = state.mainVerticalSplit,
-                                    onSplitChanged = { state.mainVerticalSplit = it },
-                                    first = { McpPanel(state, tab) },
-                                    second = { McpWorkspaceResponse(state, tab) },
-                                )
-                            }
-                        } else if (state.isResponseCollapsed || state.isResponseDetached) {
-                            key(tab.id) {
-                                Row(modifier = Modifier.fillMaxSize()) {
-                                    Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                                        RequestEditor(
-                                            tab = tab,
-                                            state = state,
-                                            onSend = { sendRequest(scope, state, tab) },
-                                            onCancel = { tab.currentJob?.cancel(); tab.isLoading = false },
-                                            onSave = { saveRequest(scope, state, tab) },
-                                            modifier = Modifier.fillMaxSize(),
-                                        )
-                                    }
-                                    if (state.isResponseCollapsed) {
-                                        CollapsedResponseStrip(
-                                            onExpand = { state.expandResponse() },
-                                            modifier = Modifier.fillMaxHeight(),
-                                        )
-                                    }
-                                }
-                            }
-                        } else if (state.settings.responseLayout == ResponseLayout.RIGHT) {
-                            HorizontalSplitPane(
-                                modifier = Modifier.fillMaxSize().testTag("response-layout-right"),
-                                splitFraction = state.requestResponseSplit,
-                                onSplitChanged = { state.requestResponseSplit = it },
-                                first = {
-                                    key(tab.id) {
-                                        RequestEditor(
-                                            tab = tab,
-                                            state = state,
-                                            onSend = { sendRequest(scope, state, tab) },
-                                            onCancel = { tab.currentJob?.cancel(); tab.isLoading = false },
-                                            onSave = { saveRequest(scope, state, tab) },
-                                        )
-                                    }
-                                },
-                                second = {
-                                    key(tab.id) {
-                                        ResponseViewer(
-                                            tab = tab,
-                                            showCursorPosition = state.settings.showEditorPositionIndicator,
-                                            state = state,
-                                        )
-                                    }
-                                },
-                            )
-                        } else {
-                            VerticalSplitPane(
-                                modifier = Modifier.fillMaxSize().testTag("response-layout-bottom"),
-                                splitFraction = state.mainVerticalSplit,
-                                onSplitChanged = { state.mainVerticalSplit = it },
-                                first = {
-                                    key(tab.id) {
-                                        RequestEditor(
-                                            tab = tab,
-                                            state = state,
-                                            onSend = { sendRequest(scope, state, tab) },
-                                            onCancel = { tab.currentJob?.cancel(); tab.isLoading = false },
-                                            onSave = { saveRequest(scope, state, tab) },
-                                        )
-                                    }
-                                },
-                                second = {
-                                    key(tab.id) {
-                                        ResponseViewer(
-                                            tab = tab,
-                                            showCursorPosition = state.settings.showEditorPositionIndicator,
-                                            state = state,
-                                        )
-                                    }
-                                },
-                            )
-                        }
+                        WorkspaceTabContent(
+                            tab = tab,
+                            state = state,
+                            onSend = { sendRequest(scope, state, tab) },
+                            onCancel = { tab.currentJob?.cancel(); tab.isLoading = false },
+                            onSave = { saveRequest(scope, state, tab) },
+                            modifier = Modifier.fillMaxSize(),
+                        )
                     }
                 } else {
                     Box(

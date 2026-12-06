@@ -1,27 +1,35 @@
 package io.github.makeforge.clapi.ui.shared.components.executor
 
+import io.github.makeforge.clapi.core.model.AuthType
 import io.github.makeforge.clapi.core.model.KeyValueEntry
 import io.github.makeforge.clapi.core.model.ResponseDefinition
 import io.github.makeforge.clapi.core.model.ResponseMetrics
+import io.github.makeforge.clapi.core.model.json.Json5
 import io.github.makeforge.clapi.core.network.ApiClient
 import io.github.makeforge.clapi.core.network.NetworkLogger
 import io.github.makeforge.clapi.core.network.NoOpNetworkLogger
 import io.github.makeforge.clapi.core.network.RetryPolicy
+import io.github.makeforge.clapi.core.network.VariableResolver
 import io.github.makeforge.clapi.core.network.getEnvironmentVariable
 import io.github.makeforge.clapi.core.network.grpc.DynamicGrpcClient
+import io.github.makeforge.clapi.core.network.grpc.GrpcCallRequest
+import io.github.makeforge.clapi.core.network.grpc.parseGrpcEndpoint
 import io.github.makeforge.clapi.core.network.oauth2.KtorOAuth2TokenClient
 import io.github.makeforge.clapi.core.network.oauth2.OAuth2TokenClient
 import io.github.makeforge.clapi.core.network.vault.SecretResolutionService
 import io.github.makeforge.clapi.core.scripting.ClapiScriptEngine
 import io.github.makeforge.clapi.core.scripting.ScriptContext
-import io.github.makeforge.clapi.ui.shared.components.resolveGrpcCallRequest
+import io.github.makeforge.clapi.core.storage.git.ProtoPathResolver
 import io.github.makeforge.clapi.ui.shared.network.NetworkClientFactory
 import io.github.makeforge.clapi.ui.shared.platform.currentTimeMillis
 import io.github.makeforge.clapi.ui.shared.state.AppSettings
 import io.github.makeforge.clapi.ui.shared.state.AppState
 import io.github.makeforge.clapi.ui.shared.state.HeaderKind
 import io.github.makeforge.clapi.ui.shared.state.LogLevel
+import io.github.makeforge.clapi.ui.shared.state.ProtoFileItemState
+import io.github.makeforge.clapi.ui.shared.state.ProtoImportPathState
 import io.github.makeforge.clapi.ui.shared.state.RequestTabState
+import io.ktor.util.encodeBase64
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -368,4 +376,135 @@ internal fun sendGrpcRequestInternal(
         }
     }
     tab.currentJob = job
+}
+
+/**
+ * Resolves `{{variable}}` placeholders across the gRPC URL, metadata entries, and JSON message payload
+ * using the active environment/folder/collection/global variable layers.
+ */
+fun resolveGrpcCallRequest(
+    tab: RequestTabState,
+    state: AppState,
+    requestScopedVars: Map<String, String> = emptyMap(),
+    urlOverride: String? = null,
+    metadataOverride: List<KeyValueEntry>? = null,
+    bodyOverride: String? = null,
+): GrpcCallRequest {
+    val baseLayers = state.activeVariableLayers(tab)
+    val allLayers = if (requestScopedVars.isNotEmpty()) {
+        listOf(requestScopedVars) + baseLayers
+    } else {
+        baseLayers
+    }
+
+    val rawUrl = (urlOverride ?: tab.url).trim()
+    val resolvedUrl = VariableResolver.resolve(rawUrl, allLayers, removeUnresolved = false)
+    val endpoint = parseGrpcEndpoint(resolvedUrl)
+
+    val collectionGitDir = state.getCollectionGitDirectory(tab)
+    val rawProtoPath = tab.protoFilePath?.trim().orEmpty()
+    val varResolvedProtoPath = VariableResolver.resolve(rawProtoPath, allLayers, removeUnresolved = false)
+    val resolvedProtoPath = ProtoPathResolver.resolve(varResolvedProtoPath, collectionGitDir)
+
+    val rawMethod = tab.grpcMethod?.trim().orEmpty()
+    val resolvedMethod = VariableResolver.resolve(rawMethod, allLayers, removeUnresolved = false)
+
+    val rawBody = bodyOverride ?: tab.grpcMessageBody
+    val resolvedBody = VariableResolver.resolve(rawBody, allLayers, removeUnresolved = false)
+    val wireJsonPayload = if (state.settings.allowJson5InJsonBodies && resolvedBody.isNotBlank()) {
+        Json5.toWireJson(resolvedBody).getOrDefault(resolvedBody)
+    } else {
+        resolvedBody
+    }
+
+    val rawMetadata: List<KeyValueEntry> = metadataOverride ?: tab.grpcMetadata
+        .filter { it.enabled && it.key.isNotBlank() }
+        .map { KeyValueEntry(it.key, it.value, it.enabled, it.secret) }
+
+    val resolvedMetadata = rawMetadata
+        .filter { it.enabled && it.key.isNotBlank() }
+        .map { entry ->
+            VariableResolver.resolve(entry.key, allLayers, removeUnresolved = false) to
+                VariableResolver.resolve(entry.value, allLayers, removeUnresolved = false)
+        }
+        .toMutableList()
+
+    val authConfig = buildAuthConfig(tab, state)
+    when (authConfig.type) {
+        AuthType.NONE, AuthType.INHERIT -> Unit
+        AuthType.BASIC -> {
+            val username = VariableResolver.resolve(authConfig.params["username"].orEmpty(), allLayers, removeUnresolved = false)
+            val password = VariableResolver.resolve(authConfig.params["password"].orEmpty(), allLayers, removeUnresolved = false)
+            if ((username.isNotBlank() || password.isNotBlank()) &&
+                resolvedMetadata.none { it.first.equals("authorization", ignoreCase = true) }
+            ) {
+                val encoded = "$username:$password".encodeToByteArray().encodeBase64()
+                resolvedMetadata.add("authorization" to "Basic $encoded")
+            }
+        }
+        AuthType.BEARER, AuthType.JWT -> {
+            val token = VariableResolver.resolve(authConfig.params["token"].orEmpty(), allLayers, removeUnresolved = false)
+            if (token.isNotBlank() && resolvedMetadata.none { it.first.equals("authorization", ignoreCase = true) }) {
+                resolvedMetadata.add("authorization" to "Bearer $token")
+            }
+        }
+        AuthType.API_KEY -> {
+            val key = VariableResolver.resolve(authConfig.params["key"].orEmpty(), allLayers, removeUnresolved = false)
+            val value = VariableResolver.resolve(authConfig.params["value"].orEmpty(), allLayers, removeUnresolved = false)
+            if (key.isNotBlank() && resolvedMetadata.none { it.first.equals(key, ignoreCase = true) }) {
+                resolvedMetadata.add(key to value)
+            }
+        }
+        AuthType.OAUTH2 -> {
+            val accessToken = VariableResolver.resolve(authConfig.params["accessToken"].orEmpty(), allLayers, removeUnresolved = false)
+            if (accessToken.isNotBlank() && resolvedMetadata.none { it.first.equals("authorization", ignoreCase = true) }) {
+                resolvedMetadata.add("authorization" to "Bearer $accessToken")
+            }
+        }
+    }
+
+    val enabledImportPaths = resolveGrpcIncludePaths(
+        protoFolderPath = tab.protoFolderPath?.let { VariableResolver.resolve(it.trim(), allLayers, removeUnresolved = false) },
+        collectionImportPaths = state.collectionImportPaths,
+        collectionProtoFiles = state.collectionProtoFiles,
+        collectionGitDir = collectionGitDir,
+    )
+
+    return GrpcCallRequest(
+        requestId = tab.id,
+        host = endpoint.host,
+        port = endpoint.port,
+        useTls = endpoint.useTls,
+        protoFilePath = resolvedProtoPath,
+        fullMethodName = resolvedMethod,
+        jsonPayload = wireJsonPayload,
+        metadata = resolvedMetadata,
+        includePaths = enabledImportPaths,
+    )
+}
+
+/**
+ * Resolves all protobuf include paths for a gRPC request in priority order:
+ * 1. Request-level selected proto folder (if configured)
+ * 2. Enabled collection-level import paths
+ * 3. Collection-level proto files (whose parent directories are included during compilation)
+ */
+internal fun resolveGrpcIncludePaths(
+    protoFolderPath: String?,
+    collectionImportPaths: List<ProtoImportPathState>,
+    collectionProtoFiles: List<ProtoFileItemState>,
+    collectionGitDir: String?,
+): List<String> {
+    val rawPaths = buildList {
+        protoFolderPath?.trim()?.takeIf { it.isNotEmpty() }?.let { add(it) }
+        collectionImportPaths.filter { it.enabled }.forEach { item ->
+            item.path.trim().takeIf { it.isNotEmpty() }?.let { add(it) }
+        }
+        collectionProtoFiles.forEach { item ->
+            item.path.trim().takeIf { it.isNotEmpty() }?.let { add(it) }
+        }
+    }
+    return ProtoPathResolver.resolveAll(rawPaths, collectionGitDir)
+        .filter { it.isNotBlank() }
+        .distinct()
 }

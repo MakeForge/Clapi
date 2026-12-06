@@ -7,15 +7,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,9 +32,11 @@ import androidx.compose.ui.unit.sp
 import io.github.makeforge.clapi.core.model.AmqpAckStatus
 import io.github.makeforge.clapi.core.model.RabbitMqConnectionStatus
 import io.github.makeforge.clapi.core.model.RabbitMqDeliveryMessage
+import io.github.makeforge.clapi.ui.shared.components.editor.CompactCodeField
 import io.github.makeforge.clapi.ui.shared.components.handPointerHover
 import io.github.makeforge.clapi.ui.shared.components.history.ResponseHistoryDropdownButton
 import io.github.makeforge.clapi.ui.shared.i18n.Strings
+import io.github.makeforge.clapi.ui.shared.platform.PlatformLazyVerticalScrollbar
 import io.github.makeforge.clapi.ui.shared.platform.copyToClipboard
 import io.github.makeforge.clapi.ui.shared.platform.formatTimestamp
 import io.github.makeforge.clapi.ui.shared.state.AppState
@@ -47,14 +52,17 @@ fun RabbitMqTimelinePane(
     modifier: Modifier = Modifier,
     state: AppState? = null,
 ) {
-    val filter = tab.rabbitMqTimelineFilter.trim()
-    val filtered = remember(tab.rabbitMqMessages.toList(), filter) {
-        if (filter.isEmpty()) tab.rabbitMqMessages.toList()
-        else tab.rabbitMqMessages.filter { m ->
-            m.routingKey.contains(filter, ignoreCase = true) ||
-                m.exchange.contains(filter, ignoreCase = true) ||
-                m.payloadText.orEmpty().contains(filter, ignoreCase = true) ||
-                m.headers.any { (k, v) -> k.contains(filter, ignoreCase = true) || v.contains(filter, ignoreCase = true) }
+    val rmq = tab.rabbitMqPayload ?: return
+    val filtered by remember(rmq) {
+        derivedStateOf {
+            val filter = rmq.runtime.timelineFilter.trim()
+            if (filter.isEmpty()) rmq.runtime.messages.toList()
+            else rmq.runtime.messages.filter { m ->
+                m.routingKey.contains(filter, ignoreCase = true) ||
+                    m.exchange.contains(filter, ignoreCase = true) ||
+                    m.payloadText.orEmpty().contains(filter, ignoreCase = true) ||
+                    m.headers.any { (k, v) -> k.contains(filter, ignoreCase = true) || v.contains(filter, ignoreCase = true) }
+            }
         }
     }
 
@@ -68,21 +76,21 @@ fun RabbitMqTimelinePane(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val statusColor = when (tab.rabbitMqConnectionStatus) {
+            val statusColor = when (rmq.runtime.connectionStatus) {
                 RabbitMqConnectionStatus.CONNECTED -> ClapiColors.StatusSuccess
                 RabbitMqConnectionStatus.ERROR -> ClapiColors.Error
                 RabbitMqConnectionStatus.CONNECTING, RabbitMqConnectionStatus.DISCONNECTING -> ClapiColors.MethodRabbitMq
                 RabbitMqConnectionStatus.DISCONNECTED -> ClapiColors.OnSurfaceDim
             }
             Text(
-                text = "${tab.rabbitMqConnectionStatus.name} (${filtered.size})",
+                text = "${rmq.runtime.connectionStatus.name} (${filtered.size})",
                 color = statusColor,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
             )
-            CompactField(
-                value = tab.rabbitMqTimelineFilter,
-                onValueChange = { tab.rabbitMqTimelineFilter = it },
+            CompactCodeField(
+                value = rmq.runtime.timelineFilter,
+                onValueChange = { rmq.runtime.timelineFilter = it },
                 placeholder = "Filter by text, routing key, or header...",
                 modifier = Modifier.weight(1f),
             )
@@ -91,7 +99,7 @@ fun RabbitMqTimelinePane(
                     .clip(RoundedCornerShape(4.dp))
                     .border(1.dp, ClapiColors.Border, RoundedCornerShape(4.dp))
                     .handPointerHover()
-                    .clickable { tab.rabbitMqMessages.clear() }
+                    .clickable { rmq.runtime.messages.clear() }
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             ) {
                 Text("Clear", color = ClapiColors.OnSurfaceDim, fontSize = 11.sp)
@@ -102,7 +110,7 @@ fun RabbitMqTimelinePane(
             }
         }
 
-        tab.rabbitMqError?.let { err ->
+        rmq.runtime.error?.let { err ->
             Text(
                 text = err,
                 color = ClapiColors.Error,
@@ -119,7 +127,7 @@ fun RabbitMqTimelinePane(
         if (filtered.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
-                    text = if (tab.rabbitMqConnectionStatus == RabbitMqConnectionStatus.CONNECTED) {
+                    text = if (rmq.runtime.connectionStatus == RabbitMqConnectionStatus.CONNECTED) {
                         "Listening for RabbitMQ messages..."
                     } else {
                         "Click Subscribe to start consuming messages."
@@ -129,10 +137,22 @@ fun RabbitMqTimelinePane(
                 )
             }
         } else {
-            LazyColumn(modifier = Modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(filtered, key = { it.id }) { msg ->
-                    RabbitMqTimelineRow(msg = msg, onAck = onAck, onNack = onNack)
+            val listState = rememberLazyListState()
+            Box(modifier = Modifier.fillMaxSize()) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize().padding(start = 8.dp, top = 8.dp, bottom = 8.dp, end = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    items(filtered, key = { it.id }) { msg ->
+                        RabbitMqTimelineRow(msg = msg, onAck = onAck, onNack = onNack)
+                    }
                 }
+                PlatformLazyVerticalScrollbar(
+                    listState = listState,
+                    modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
+                    testTag = "rabbitmq-timeline-scrollbar",
+                )
             }
         }
     }

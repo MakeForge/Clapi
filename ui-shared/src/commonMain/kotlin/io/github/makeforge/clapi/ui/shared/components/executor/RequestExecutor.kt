@@ -97,39 +97,58 @@ internal fun sendRequestInternal(
     processEnvProvider: (String) -> String? = ::getEnvironmentVariable,
     source: HistoryExecutionSource = HistoryExecutionSource.UI,
 ) {
-    if (tab.kind == RequestKind.GRPC) {
-        sendGrpcRequestInternal(
-            scope = scope,
-            state = state,
-            tab = tab,
-            chainDepth = chainDepth,
-            tokenClient = tokenClient,
-            clientFactory = clientFactory,
-            grpcClientFactory = grpcClientFactory,
-            secretResolutionService = secretResolutionService,
-            processEnvProvider = processEnvProvider,
-        )
-        return
-    }
-
-    if (tab.kind == RequestKind.WEBSOCKET) {
-        sendWebSocketRequestInternal(scope, state, tab)
-        return
-    }
-
-    if (tab.kind == RequestKind.GRAPHQL) {
-        sendGraphQlRequestInternal(
-            scope = scope,
-            state = state,
-            tab = tab,
-            chainDepth = chainDepth,
-            tokenClient = tokenClient,
-            clientFactory = clientFactory,
-            grpcClientFactory = grpcClientFactory,
-            secretResolutionService = secretResolutionService,
-            processEnvProvider = processEnvProvider,
-        )
-        return
+    when (tab.payload) {
+        is io.github.makeforge.clapi.ui.shared.state.tab.GrpcTabPayload -> {
+            sendGrpcRequestInternal(
+                scope = scope,
+                state = state,
+                tab = tab,
+                chainDepth = chainDepth,
+                tokenClient = tokenClient,
+                clientFactory = clientFactory,
+                grpcClientFactory = grpcClientFactory,
+                secretResolutionService = secretResolutionService,
+                processEnvProvider = processEnvProvider,
+            )
+            return
+        }
+        is io.github.makeforge.clapi.ui.shared.state.tab.WebSocketTabPayload -> {
+            sendWebSocketRequestInternal(scope, state, tab)
+            return
+        }
+        is io.github.makeforge.clapi.ui.shared.state.tab.GraphQlTabPayload -> {
+            sendGraphQlRequestInternal(
+                scope = scope,
+                state = state,
+                tab = tab,
+                chainDepth = chainDepth,
+                tokenClient = tokenClient,
+                clientFactory = clientFactory,
+                grpcClientFactory = grpcClientFactory,
+                secretResolutionService = secretResolutionService,
+                processEnvProvider = processEnvProvider,
+            )
+            return
+        }
+        is io.github.makeforge.clapi.ui.shared.state.tab.RabbitMqTabPayload -> {
+            val rmq = tab.rabbitMqPayload!!
+            when (rmq.mode) {
+                io.github.makeforge.clapi.core.model.opencollection.RabbitMqOperationMode.PUBLISH -> executeRabbitMqPublishTab(scope, state, tab)
+                io.github.makeforge.clapi.core.model.opencollection.RabbitMqOperationMode.RPC -> executeRabbitMqRpcTab(scope, state, tab)
+                io.github.makeforge.clapi.core.model.opencollection.RabbitMqOperationMode.SUBSCRIBE -> {
+                    val active = rmq.runtime.connectionStatus == RabbitMqConnectionStatus.CONNECTED ||
+                        rmq.runtime.connectionStatus == RabbitMqConnectionStatus.CONNECTING
+                    if (active) stopRabbitMqSubscriptionTab(scope, tab) else startRabbitMqSubscriptionTab(scope, state, tab)
+                }
+            }
+            return
+        }
+        is io.github.makeforge.clapi.ui.shared.state.tab.McpTabPayload,
+        is io.github.makeforge.clapi.ui.shared.state.tab.FolderTabPayload,
+        is io.github.makeforge.clapi.ui.shared.state.tab.CollectionTabPayload,
+        is io.github.makeforge.clapi.ui.shared.state.tab.MockServerTabPayload,
+        is io.github.makeforge.clapi.ui.shared.state.tab.HistorySnapshotTabPayload -> return
+        is io.github.makeforge.clapi.ui.shared.state.tab.HttpTabPayload -> Unit
     }
 
     if (tab.url.isBlank()) {

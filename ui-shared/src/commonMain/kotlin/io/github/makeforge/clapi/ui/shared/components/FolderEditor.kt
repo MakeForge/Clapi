@@ -47,10 +47,8 @@ fun FolderEditor(
     onSave: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    fun markDirty() {
-        tab.markDirty()
-        tab.recomputeDirty()
-    }
+    val folderPayload = tab.folderPayload ?: return
+    val markDirty = { tab.markDirty() }
 
     Column(
         modifier = modifier
@@ -112,45 +110,46 @@ fun FolderEditor(
             RequestEditorTab.TESTS,
         )
 
-        if (tab.selectedEditorTab !in availableTabs) {
-            tab.selectedEditorTab = RequestEditorTab.VARIABLES
-        }
-
         EditorTabBar(
             selectedTab = tab.selectedEditorTab,
             onTabSelected = { tab.selectedEditorTab = it },
             paramCount = 0,
-            variableCount = tab.variables.size,
-            headerCount = tab.headers.size,
+            variableCount = folderPayload.variables.size,
+            headerCount = folderPayload.headers.size,
             availableTabs = availableTabs,
         )
 
         Box(modifier = Modifier.weight(1f).fillMaxWidth().padding(1.dp)) {
-            when (tab.selectedEditorTab) {
-                RequestEditorTab.VARIABLES -> KeyValueEditor(tab.variables, "variable", state = state, tab = tab) {
+            when (folderPayload.selectedTab) {
+                io.github.makeforge.clapi.ui.shared.state.FolderEditorTab.VARIABLES -> KeyValueEditor(
+                    entries = folderPayload.variables,
+                    tag = "variable",
+                    state = state,
+                    tab = tab,
+                ) { markDirty() }
+                io.github.makeforge.clapi.ui.shared.state.FolderEditorTab.HEADERS -> KeyValueEditor(
+                    entries = folderPayload.headers,
+                    tag = "header",
+                    state = state,
+                    tab = tab,
+                ) { markDirty() }
+                io.github.makeforge.clapi.ui.shared.state.FolderEditorTab.AUTH -> AuthEditor(tab, state) {
                     markDirty()
                 }
-                RequestEditorTab.HEADERS -> KeyValueEditor(tab.headers, "header", state = state, tab = tab) {
-                    markDirty()
-                }
-                RequestEditorTab.AUTH -> AuthEditor(tab, state) {
-                    markDirty()
-                }
-                RequestEditorTab.PRE_REQUEST -> ScriptEditor(
-                    script = tab.preRequestScript,
-                    onScriptChanged = { tab.preRequestScript = it; markDirty() },
+                io.github.makeforge.clapi.ui.shared.state.FolderEditorTab.PRE_REQUEST -> ScriptEditor(
+                    script = folderPayload.scripts.preRequestScript,
+                    onScriptChanged = { folderPayload.scripts.preRequestScript = it; markDirty() },
                     title = "Pre-request Script",
                     showCursorPosition = state.settings.showEditorPositionIndicator,
                     availableVariables = getAvailableVariables(state, tab),
                 )
-                RequestEditorTab.TESTS -> ScriptEditor(
-                    script = tab.testScript,
-                    onScriptChanged = { tab.testScript = it; markDirty() },
+                io.github.makeforge.clapi.ui.shared.state.FolderEditorTab.TESTS -> ScriptEditor(
+                    script = folderPayload.scripts.testScript,
+                    onScriptChanged = { folderPayload.scripts.testScript = it; markDirty() },
                     title = "Post-request Script",
                     showCursorPosition = state.settings.showEditorPositionIndicator,
                     availableVariables = getAvailableVariables(state, tab),
                 )
-                else -> Unit
             }
         }
     }

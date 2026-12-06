@@ -63,7 +63,11 @@ private const val SECTION_CLIENT = 7
 
 
 @Composable
-fun McpPanel(state: AppState, tab: RequestTabState) {
+fun McpPanel(
+    state: AppState,
+    tab: RequestTabState,
+    modifier: Modifier = Modifier,
+) {
     val session = remember(tab.id) { state.getOrCreateMcpSession(tab.id) }
     val connection by session.connectionState.collectAsState()
     val tools by session.tools.collectAsState()
@@ -188,7 +192,7 @@ fun McpPanel(state: AppState, tab: RequestTabState) {
 
     val reconnectNeeded = session.isReconnectNeeded(liveConfig())
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .background(ClapiColors.Background)
             .testTag("mcp-panel"),
@@ -315,8 +319,8 @@ fun McpPanel(state: AppState, tab: RequestTabState) {
                     tab.mcpConfig = tab.mcpConfig.copy(auth = buildAuthConfig(tab))
                     tab.markDirty()
                 }
-                SECTION_HEADERS -> KeyValueEditor(headerRows, "header", state) { persistHeaders() }
-                SECTION_PARAMS -> KeyValueEditor(tab.params, "param", state) {
+                SECTION_HEADERS -> KeyValueEditor(headerRows, "header", state = state) { persistHeaders() }
+                SECTION_PARAMS -> KeyValueEditor(tab.params, "param", state = state) {
                     syncUrlFromParams(tab)
                     tab.mcpConfig = tab.mcpConfig.copy(url = tab.url)
                     tab.markDirty()

@@ -22,6 +22,7 @@ import io.github.makeforge.clapi.ui.shared.state.AppState
 import io.github.makeforge.clapi.ui.shared.state.ConsoleEntry
 import io.github.makeforge.clapi.ui.shared.state.LogLevel
 import io.github.makeforge.clapi.ui.shared.state.RequestTabState
+import io.github.makeforge.clapi.ui.shared.state.tab.toWebSocketMessageType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -29,42 +30,47 @@ private val sharedRabbitMqExecutor = RabbitMqRequestExecutor()
 private val sharedRabbitMqScriptEngine = ClapiScriptEngine()
 
 private fun buildTabRabbitMqItem(tab: RequestTabState): RabbitMqRequestItem {
-    val msgPayload = if (tab.webSocketMessageVariants.isNotEmpty()) {
-        WebSocketMessagePayload.Variants(tab.webSocketMessageVariants.toList())
+    val rmq = tab.rabbitMqPayload ?: error("Expected RabbitMqTabPayload for tab ${tab.id}")
+    val mv = rmq.messageVariants
+    val msgPayload = if (mv.variants.isNotEmpty()) {
+        WebSocketMessagePayload.Variants(mv.toWebSocketVariants())
     } else {
         WebSocketMessagePayload.Single(
-            WebSocketMessage(type = tab.effectiveWebSocketFormat, data = tab.webSocketOutgoingMessage)
+            WebSocketMessage(
+                type = mv.effectiveFormat.toWebSocketMessageType(),
+                data = mv.effectivePayload,
+            ),
         )
     }
-    val openAuth: io.github.makeforge.clapi.core.model.opencollection.AuthConfig? = when (tab.authType) {
+    val openAuth: io.github.makeforge.clapi.core.model.opencollection.AuthConfig? = when (rmq.auth.authType) {
         io.github.makeforge.clapi.core.model.AuthType.INHERIT -> AuthInherit
         io.github.makeforge.clapi.core.model.AuthType.BASIC -> AuthBasic(
-            username = tab.authUsername,
-            password = tab.authPassword,
+            username = rmq.auth.username,
+            password = rmq.auth.password,
         )
         io.github.makeforge.clapi.core.model.AuthType.BEARER,
-        io.github.makeforge.clapi.core.model.AuthType.JWT -> AuthBearer(token = tab.authToken)
+        io.github.makeforge.clapi.core.model.AuthType.JWT -> AuthBearer(token = rmq.auth.token)
         io.github.makeforge.clapi.core.model.AuthType.OAUTH2 -> AuthOAuth2()
         else -> null
     }
     return RabbitMqRequestItem(
         info = RabbitMqRequestInfo(name = tab.name),
         rabbitmq = RabbitMqRequestDetails(
-            mode = tab.rabbitMqMode,
-            connection = tab.rabbitMqConnection,
-            exchange = tab.rabbitMqExchange,
-            queue = tab.rabbitMqQueue,
-            routingKey = tab.rabbitMqRoutingKey,
-            replyQueue = tab.rabbitMqReplyQueue.ifBlank { null },
-            headers = tab.headers.map {
+            mode = rmq.mode,
+            connection = rmq.connection,
+            exchange = rmq.exchange,
+            queue = rmq.queue,
+            routingKey = rmq.routingKey,
+            replyQueue = rmq.replyQueue.ifBlank { null },
+            headers = rmq.headers.map {
                 HttpRequestHeader(name = it.key, value = it.value, disabled = if (it.enabled) null else true)
             },
-            properties = tab.rabbitMqProperties,
+            properties = rmq.properties,
             message = msgPayload,
             auth = openAuth,
         ),
-        settings = tab.rabbitMqSettings,
-        docs = tab.rabbitMqDocs.ifBlank { null },
+        settings = rmq.settings,
+        docs = rmq.docs.ifBlank { null },
     )
 }
 

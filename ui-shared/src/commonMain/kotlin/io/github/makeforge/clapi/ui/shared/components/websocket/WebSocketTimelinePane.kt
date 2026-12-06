@@ -26,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,13 +57,14 @@ import org.jetbrains.compose.resources.painterResource
 internal fun WebSocketTimelinePane(
     messages: List<WebSocketLogMessage>,
     onClear: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     var searchQuery by remember { mutableStateOf("") }
-    val filteredMessages = remember(messages.toList(), searchQuery) {
-        if (searchQuery.isBlank()) {
-            messages.toList()
-        } else {
-            messages.filter { it.payload.contains(searchQuery, ignoreCase = true) }
+    val filteredMessages by remember(messages) {
+        derivedStateOf {
+            val q = searchQuery.trim()
+            if (q.isEmpty()) messages.toList()
+            else messages.filter { it.payload.contains(q, ignoreCase = true) }
         }
     }
 
@@ -76,7 +78,7 @@ internal fun WebSocketTimelinePane(
     }
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .background(ClapiColors.Surface)
             .testTag("websocket-timeline"),

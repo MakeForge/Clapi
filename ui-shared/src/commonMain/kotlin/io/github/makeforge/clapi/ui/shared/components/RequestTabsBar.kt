@@ -95,6 +95,16 @@ import io.github.makeforge.clapi.ui.shared.platform.isPointerDoubleClick
 import io.github.makeforge.clapi.ui.shared.platform.resetPointerDoubleClickState
 import io.github.makeforge.clapi.ui.shared.state.AppState
 import io.github.makeforge.clapi.ui.shared.state.RequestTabState
+import io.github.makeforge.clapi.ui.shared.state.tab.CollectionTabPayload
+import io.github.makeforge.clapi.ui.shared.state.tab.FolderTabPayload
+import io.github.makeforge.clapi.ui.shared.state.tab.GraphQlTabPayload
+import io.github.makeforge.clapi.ui.shared.state.tab.GrpcTabPayload
+import io.github.makeforge.clapi.ui.shared.state.tab.HistorySnapshotTabPayload
+import io.github.makeforge.clapi.ui.shared.state.tab.HttpTabPayload
+import io.github.makeforge.clapi.ui.shared.state.tab.McpTabPayload
+import io.github.makeforge.clapi.ui.shared.state.tab.MockServerTabPayload
+import io.github.makeforge.clapi.ui.shared.state.tab.RabbitMqTabPayload
+import io.github.makeforge.clapi.ui.shared.state.tab.WebSocketTabPayload
 import io.github.makeforge.clapi.ui.shared.state.ResponseLayout
 import io.github.makeforge.clapi.ui.shared.state.hasSseAccept
 import io.github.makeforge.clapi.ui.shared.theme.ClapiColors
@@ -461,75 +471,94 @@ private fun RequestTabChip(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            if (tab.isHistorySnapshotTab) {
-                Icon(
-                    painter = painterResource(Res.drawable.ic_history),
-                    contentDescription = Strings.historySnapshotTitle,
-                    tint = ClapiColors.Primary,
-                    modifier = Modifier.size(13.dp),
-                )
-            }
-            if (tab.isMockServerTab) {
-                val (badgeText, badgeColor) = when (tab.mockServerProtocol) {
-                    MockProtocol.HTTP -> "HTTP" to ClapiColors.BadgeHttp
-                    MockProtocol.GRAPHQL -> "GQL" to ClapiColors.MethodGraphQl
-                    MockProtocol.GRPC -> "gRPC" to ClapiColors.BadgeGrpc
+            when (val payload = tab.payload) {
+                is HistorySnapshotTabPayload -> {
+                    Icon(
+                        painter = painterResource(Res.drawable.ic_history),
+                        contentDescription = Strings.historySnapshotTitle,
+                        tint = ClapiColors.Primary,
+                        modifier = Modifier.size(13.dp),
+                    )
+                    val sse = tab.hasSseAccept()
+                    MethodBadge(
+                        tab.method,
+                        compact = true,
+                        sse = sse,
+                        modifier = if (sse) Modifier.testTag("tab-sse-badge-${tab.id}") else Modifier,
+                    )
                 }
-                Text(
-                    text = badgeText,
-                    color = badgeColor,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = CodeFontFamily,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(badgeColor.copy(alpha = 0.14f))
-                        .padding(horizontal = 4.dp, vertical = 1.dp)
-                        .testTag("tab-mock-badge-${tab.id}"),
-                )
-            } else if (tab.kind == RequestKind.MCP) {
-                McpMethodBadge(compact = true, modifier = Modifier.testTag("tab-mcp-badge-${tab.id}"))
-            } else if (tab.kind == RequestKind.GRPC) {
-                GrpcBadge(compact = true, modifier = Modifier.testTag("tab-grpc-badge-${tab.id}"))
-            } else if (tab.kind == RequestKind.WEBSOCKET) {
-                WebSocketBadge(compact = true, modifier = Modifier.testTag("tab-websocket-badge-${tab.id}"))
-            } else if (tab.kind == RequestKind.GRAPHQL) {
-                GraphQLBadge(compact = true, modifier = Modifier.testTag("tab-graphql-badge-${tab.id}"))
-            } else if (tab.kind == RequestKind.RABBITMQ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    RabbitMqBadge(modeBadge = tab.rabbitMqMode.badge, compact = true, modifier = Modifier.testTag("tab-rabbitmq-badge-${tab.id}"))
-                    if (tab.rabbitMqConnectionStatus == io.github.makeforge.clapi.core.model.RabbitMqConnectionStatus.CONNECTED) {
-                        Box(
-                            modifier = Modifier
-                                .size(6.dp)
-                                .clip(androidx.compose.foundation.shape.CircleShape)
-                                .background(ClapiColors.StatusSuccess)
-                        )
+                is MockServerTabPayload -> {
+                    val (badgeText, badgeColor) = when (payload.protocol) {
+                        MockProtocol.HTTP -> "HTTP" to ClapiColors.BadgeHttp
+                        MockProtocol.GRAPHQL -> "GQL" to ClapiColors.MethodGraphQl
+                        MockProtocol.GRPC -> "gRPC" to ClapiColors.BadgeGrpc
+                    }
+                    Text(
+                        text = badgeText,
+                        color = badgeColor,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = CodeFontFamily,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(badgeColor.copy(alpha = 0.14f))
+                            .padding(horizontal = 4.dp, vertical = 1.dp)
+                            .testTag("tab-mock-badge-${tab.id}"),
+                    )
+                }
+                is McpTabPayload -> {
+                    McpMethodBadge(compact = true, modifier = Modifier.testTag("tab-mcp-badge-${tab.id}"))
+                }
+                is GrpcTabPayload -> {
+                    GrpcBadge(compact = true, modifier = Modifier.testTag("tab-grpc-badge-${tab.id}"))
+                }
+                is WebSocketTabPayload -> {
+                    WebSocketBadge(compact = true, modifier = Modifier.testTag("tab-websocket-badge-${tab.id}"))
+                }
+                is GraphQlTabPayload -> {
+                    GraphQLBadge(compact = true, modifier = Modifier.testTag("tab-graphql-badge-${tab.id}"))
+                }
+                is RabbitMqTabPayload -> {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        RabbitMqBadge(modeBadge = payload.mode.badge, compact = true, modifier = Modifier.testTag("tab-rabbitmq-badge-${tab.id}"))
+                        if (payload.runtime.connectionStatus == io.github.makeforge.clapi.core.model.RabbitMqConnectionStatus.CONNECTED) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(androidx.compose.foundation.shape.CircleShape)
+                                    .background(ClapiColors.StatusSuccess)
+                            )
+                        }
                     }
                 }
-            } else if (tab.kind == RequestKind.FOLDER) {
-                Icon(painter = painterResource(Res.drawable.ic_folder),
-                    contentDescription = null,
-                    tint = ClapiColors.Tertiary,
-                    modifier = Modifier.size(14.dp).testTag("tab-folder-icon-${tab.id}"),
-                )
-            } else if (tab.kind == RequestKind.COLLECTION) {
-                Icon(painter = painterResource(Res.drawable.ic_article),
-                    contentDescription = null,
-                    tint = ClapiColors.Tertiary,
-                    modifier = Modifier.size(14.dp).testTag("tab-collection-icon-${tab.id}"),
-                )
-            } else {
-                val sse = tab.hasSseAccept()
-                MethodBadge(
-                    tab.method,
-                    compact = true,
-                    sse = sse,
-                    modifier = if (sse) Modifier.testTag("tab-sse-badge-${tab.id}") else Modifier,
-                )
+                is FolderTabPayload -> {
+                    Icon(
+                        painter = painterResource(Res.drawable.ic_folder),
+                        contentDescription = null,
+                        tint = ClapiColors.Tertiary,
+                        modifier = Modifier.size(14.dp).testTag("tab-folder-icon-${tab.id}"),
+                    )
+                }
+                is CollectionTabPayload -> {
+                    Icon(
+                        painter = painterResource(Res.drawable.ic_article),
+                        contentDescription = null,
+                        tint = ClapiColors.Tertiary,
+                        modifier = Modifier.size(14.dp).testTag("tab-collection-icon-${tab.id}"),
+                    )
+                }
+                is HttpTabPayload -> {
+                    val sse = tab.hasSseAccept()
+                    MethodBadge(
+                        payload.method,
+                        compact = true,
+                        sse = sse,
+                        modifier = if (sse) Modifier.testTag("tab-sse-badge-${tab.id}") else Modifier,
+                    )
+                }
             }
             if (renameMode) {
                 val focusRequester = remember(tab.id) { FocusRequester() }

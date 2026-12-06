@@ -41,13 +41,13 @@ import io.github.makeforge.clapi.core.storage.git.ProtoPathResolver
 import io.github.makeforge.clapi.mock.server.MockEnvironmentContext
 import io.github.makeforge.clapi.mock.server.MockEnvironmentProvider
 import io.github.makeforge.clapi.mock.server.MockServerManager
-import io.github.makeforge.clapi.ui.shared.components.syncParamsFromUrl
 import io.github.makeforge.clapi.ui.shared.mcp.McpSessionState
 import io.github.makeforge.clapi.ui.shared.mcp.server.EmbeddedMcpServerController
 import io.github.makeforge.clapi.ui.shared.persistence.ImportExportNaming
 import io.github.makeforge.clapi.ui.shared.persistence.WorkspaceRepository
 import io.github.makeforge.clapi.ui.shared.platform.currentTimeMillis
 import io.github.makeforge.clapi.ui.shared.platform.generateUuid
+import io.github.makeforge.clapi.ui.shared.state.tab.toMessagePayloadFormat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -447,8 +447,11 @@ class AppState(openDefaultTab: Boolean = true) {
         runCatching { embeddedMcpServerController.stop() }
         runCatching { _mockServerManager?.stopAll() }
         openTabs.forEach { tab ->
-            tab.currentJob?.cancel()
-            tab.disposeBodyViewModels()
+            val rmqSession = tab.rabbitMqPayload?.runtime?.activeSession
+            if (rmqSession != null) {
+                appScope.launch { runCatching { rmqSession.close() } }
+            }
+            tab.dispose()
         }
         val sessions = mcpSessions.values.toList()
         mcpSessions.clear()
@@ -1312,57 +1315,50 @@ class AppState(openDefaultTab: Boolean = true) {
                 tab.grpcMetadata.add(MutableKeyValue(k, v, kind = HeaderKind.USER))
             }
         }
-        if (tab.kind == RequestKind.WEBSOCKET) {
-            tab.headers.clear()
+        tab.webSocketPayload?.let { ws ->
+            ws.headers.clear()
             node?.headerEntries?.let { entries ->
-                tab.headers.addAll(entries.map { MutableKeyValue(it.key, it.value, it.enabled, it.secret, kind = HeaderKind.USER) })
+                ws.headers.addAll(entries.map { MutableKeyValue(it.key, it.value, it.enabled, it.secret, kind = HeaderKind.USER) })
             } ?: node?.userHeaders?.forEach { (k, v) ->
-                tab.headers.add(MutableKeyValue(k, v, kind = HeaderKind.USER))
+                ws.headers.add(MutableKeyValue(k, v, kind = HeaderKind.USER))
             }
             if (!node?.webSocketVariants.isNullOrEmpty()) {
-                tab.webSocketMessageVariants.clear()
-                tab.webSocketMessageVariants.addAll(node!!.webSocketVariants)
-                val sel = tab.webSocketMessageVariants.indexOfFirst { it.selected == true }
-                tab.activeWebSocketVariantIndex = if (sel >= 0) sel else 0
+                ws.messageVariants.loadFromWebSocketVariants(node!!.webSocketVariants)
             }
-            node?.webSocketTimeout?.let { tab.webSocketTimeout = it }
-            node?.webSocketKeepAliveInterval?.let { tab.webSocketKeepAliveInterval = it }
-            node?.webSocketDocs?.let { tab.webSocketDocs = it }
-            node?.webSocketMessageFormat?.let { tab.webSocketMessageFormat = it }
-            if (node?.bodyContent != null && tab.webSocketMessageVariants.isEmpty()) {
-                tab.webSocketOutgoingPayload = node.bodyContent
+            node?.webSocketTimeout?.let { ws.timeout = it }
+            node?.webSocketKeepAliveInterval?.let { ws.keepAliveInterval = it }
+            node?.webSocketDocs?.let { ws.docs = it }
+            node?.webSocketMessageFormat?.let {
+                ws.messageVariants.messageFormat = it.toMessagePayloadFormat()
+            }
+            if (node?.bodyContent != null && ws.messageVariants.variants.isEmpty()) {
+                ws.messageVariants.outgoingPayload = node.bodyContent
             }
         }
-        if (tab.kind == RequestKind.RABBITMQ) {
-            tab.headers.clear()
+        tab.rabbitMqPayload?.let { rmq ->
+            rmq.headers.clear()
             node?.headerEntries?.let { entries ->
-                tab.headers.addAll(entries.map { MutableKeyValue(it.key, it.value, it.enabled, it.secret, kind = HeaderKind.USER) })
+                rmq.headers.addAll(entries.map { MutableKeyValue(it.key, it.value, it.enabled, it.secret, kind = HeaderKind.USER) })
             } ?: node?.userHeaders?.forEach { (k, v) ->
-                tab.headers.add(MutableKeyValue(k, v, kind = HeaderKind.USER))
+                rmq.headers.add(MutableKeyValue(k, v, kind = HeaderKind.USER))
             }
             if (!node?.webSocketVariants.isNullOrEmpty()) {
-                tab.webSocketMessageVariants.clear()
-                tab.webSocketMessageVariants.addAll(node!!.webSocketVariants)
-                val sel = tab.webSocketMessageVariants.indexOfFirst { it.selected == true }
-                tab.activeWebSocketVariantIndex = if (sel >= 0) sel else 0
+                rmq.messageVariants.loadFromWebSocketVariants(node!!.webSocketVariants)
             }
-            node?.webSocketMessageFormat?.let { tab.webSocketMessageFormat = it }
-            if (node?.bodyContent != null && tab.webSocketMessageVariants.isEmpty()) {
-                tab.webSocketOutgoingPayload = node.bodyContent
+            node?.webSocketMessageFormat?.let {
+                rmq.messageVariants.messageFormat = it.toMessagePayloadFormat()
+            }
+            if (node?.bodyContent != null && rmq.messageVariants.variants.isEmpty()) {
+                rmq.messageVariants.outgoingPayload = node.bodyContent
             }
             node?.rabbitMqDetails?.let { d ->
-                tab.rabbitMqMode = d.mode
-                tab.rabbitMqConnection = d.connection
-                d.exchange?.let { tab.rabbitMqExchange = it }
-                d.queue?.let { tab.rabbitMqQueue = it }
-                tab.rabbitMqRoutingKey = d.routingKey
-                tab.rabbitMqReplyQueue = d.replyQueue.orEmpty()
-                d.properties?.let { tab.rabbitMqProperties = it }
-                if (d.mode == io.github.makeforge.clapi.core.model.opencollection.RabbitMqOperationMode.SUBSCRIBE &&
-                    tab.selectedRabbitMqTab == RabbitMqEditorTab.MESSAGE
-                ) {
-                    tab.selectedRabbitMqTab = RabbitMqEditorTab.AMQP
-                }
+                rmq.switchMode(d.mode)
+                rmq.connection = d.connection
+                d.exchange?.let { rmq.exchange = it }
+                d.queue?.let { rmq.queue = it }
+                rmq.routingKey = d.routingKey
+                rmq.replyQueue = d.replyQueue.orEmpty()
+                d.properties?.let { rmq.properties = it }
             }
             node?.rabbitMqSettings?.let { tab.rabbitMqSettings = it }
             node?.rabbitMqDocs?.let { tab.rabbitMqDocs = it }
@@ -2004,17 +2000,23 @@ class AppState(openDefaultTab: Boolean = true) {
         return true
     }
 
+    private fun releaseTabResources(tab: RequestTabState) {
+        tab.responseStateOrNull?.isLoading = false
+        val rmqSession = tab.rabbitMqPayload?.runtime?.activeSession
+        if (rmqSession != null) {
+            appScope.launch { runCatching { rmqSession.close() } }
+        }
+        tab.dispose()
+        disposeMcpSession(tab.id)
+        if (tab.payload is io.github.makeforge.clapi.ui.shared.state.tab.WebSocketTabPayload) {
+            WebSocketClientManager.default.disconnect(tab.id)
+        }
+    }
+
     fun closeTab(index: Int) {
         if (index !in openTabs.indices) return
         val tab = openTabs[index]
-        tab.currentJob?.cancel()
-        tab.currentJob = null
-        tab.isLoading = false
-        tab.disposeBodyViewModels()
-        disposeMcpSession(tab.id)
-        if (tab.kind == RequestKind.WEBSOCKET) {
-            WebSocketClientManager.default.disconnect(tab.id)
-        }
+        releaseTabResources(tab)
         openTabs.removeAt(index)
         if (openTabs.isEmpty()) {
             activeTabIndex = -1
@@ -2037,14 +2039,7 @@ class AppState(openDefaultTab: Boolean = true) {
             .filter { openTabs[it].id in idSet }
             .forEach { idx ->
                 val tab = openTabs[idx]
-                tab.currentJob?.cancel()
-                tab.currentJob = null
-                tab.isLoading = false
-                tab.disposeBodyViewModels()
-                disposeMcpSession(tab.id)
-                if (tab.kind == RequestKind.WEBSOCKET) {
-                    WebSocketClientManager.default.disconnect(tab.id)
-                }
+                releaseTabResources(tab)
                 openTabs.removeAt(idx)
             }
         if (openTabs.isEmpty()) {
@@ -3192,55 +3187,49 @@ class AppState(openDefaultTab: Boolean = true) {
                             tab.grpcMetadata.add(MutableKeyValue(k, v, kind = HeaderKind.USER))
                         }
                     }
-                    RequestKind.WEBSOCKET -> {
-                        tab.headers.clear()
+                    RequestKind.WEBSOCKET -> tab.webSocketPayload?.let { ws ->
+                        ws.headers.clear()
                         node.headerEntries?.let { entries ->
-                            tab.headers.addAll(entries.map { MutableKeyValue(it.key, it.value, it.enabled, it.secret, kind = HeaderKind.USER) })
+                            ws.headers.addAll(entries.map { MutableKeyValue(it.key, it.value, it.enabled, it.secret, kind = HeaderKind.USER) })
                         } ?: node.userHeaders.forEach { (k, v) ->
-                            tab.headers.add(MutableKeyValue(k, v, kind = HeaderKind.USER))
+                            ws.headers.add(MutableKeyValue(k, v, kind = HeaderKind.USER))
                         }
-                        tab.webSocketMessageVariants.clear()
-                        node.webSocketVariants?.let { tab.webSocketMessageVariants.addAll(it) }
-                        if (tab.webSocketMessageVariants.isNotEmpty()) {
-                            val sel = tab.webSocketMessageVariants.indexOfFirst { it.selected == true }
-                            tab.activeWebSocketVariantIndex = if (sel >= 0) sel else 0
+                        ws.messageVariants.loadFromWebSocketVariants(node.webSocketVariants)
+                        node.webSocketTimeout?.let { ws.timeout = it }
+                        node.webSocketKeepAliveInterval?.let { ws.keepAliveInterval = it }
+                        node.webSocketDocs?.let { ws.docs = it }
+                        node.webSocketMessageFormat?.let {
+                            ws.messageVariants.messageFormat = it.toMessagePayloadFormat()
                         }
-                        node.webSocketTimeout?.let { tab.webSocketTimeout = it }
-                        node.webSocketKeepAliveInterval?.let { tab.webSocketKeepAliveInterval = it }
-                        node.webSocketDocs?.let { tab.webSocketDocs = it }
-                        node.webSocketMessageFormat?.let { tab.webSocketMessageFormat = it }
-                        if (node.bodyContent != null && tab.webSocketMessageVariants.isEmpty()) {
-                            tab.webSocketOutgoingPayload = node.bodyContent
+                        if (node.bodyContent != null && ws.messageVariants.variants.isEmpty()) {
+                            ws.messageVariants.outgoingPayload = node.bodyContent
                         }
                     }
-                    RequestKind.RABBITMQ -> {
-                        tab.headers.clear()
+                    RequestKind.RABBITMQ -> tab.rabbitMqPayload?.let { rmq ->
+                        rmq.headers.clear()
                         node.headerEntries?.let { entries ->
-                            tab.headers.addAll(entries.map { MutableKeyValue(it.key, it.value, it.enabled, it.secret, kind = HeaderKind.USER) })
+                            rmq.headers.addAll(entries.map { MutableKeyValue(it.key, it.value, it.enabled, it.secret, kind = HeaderKind.USER) })
                         } ?: node.userHeaders.forEach { (k, v) ->
-                            tab.headers.add(MutableKeyValue(k, v, kind = HeaderKind.USER))
+                            rmq.headers.add(MutableKeyValue(k, v, kind = HeaderKind.USER))
                         }
-                        tab.webSocketMessageVariants.clear()
-                        node.webSocketVariants?.let { tab.webSocketMessageVariants.addAll(it) }
-                        if (tab.webSocketMessageVariants.isNotEmpty()) {
-                            val sel = tab.webSocketMessageVariants.indexOfFirst { it.selected == true }
-                            tab.activeWebSocketVariantIndex = if (sel >= 0) sel else 0
+                        rmq.messageVariants.loadFromWebSocketVariants(node.webSocketVariants)
+                        node.webSocketMessageFormat?.let {
+                            rmq.messageVariants.messageFormat = it.toMessagePayloadFormat()
                         }
-                        node.webSocketMessageFormat?.let { tab.webSocketMessageFormat = it }
-                        if (node.bodyContent != null && tab.webSocketMessageVariants.isEmpty()) {
-                            tab.webSocketOutgoingPayload = node.bodyContent
+                        if (node.bodyContent != null && rmq.messageVariants.variants.isEmpty()) {
+                            rmq.messageVariants.outgoingPayload = node.bodyContent
                         }
                         node.rabbitMqDetails?.let { d ->
-                            tab.rabbitMqMode = d.mode
-                            tab.rabbitMqConnection = d.connection
-                            d.exchange?.let { tab.rabbitMqExchange = it }
-                            d.queue?.let { tab.rabbitMqQueue = it }
-                            tab.rabbitMqRoutingKey = d.routingKey
-                            tab.rabbitMqReplyQueue = d.replyQueue.orEmpty()
-                            d.properties?.let { tab.rabbitMqProperties = it }
+                            rmq.switchMode(d.mode)
+                            rmq.connection = d.connection
+                            d.exchange?.let { rmq.exchange = it }
+                            d.queue?.let { rmq.queue = it }
+                            rmq.routingKey = d.routingKey
+                            rmq.replyQueue = d.replyQueue.orEmpty()
+                            d.properties?.let { rmq.properties = it }
                         }
-                        node.rabbitMqSettings?.let { tab.rabbitMqSettings = it }
-                        node.rabbitMqDocs?.let { tab.rabbitMqDocs = it }
+                        node.rabbitMqSettings?.let { rmq.settings = it }
+                        node.rabbitMqDocs?.let { rmq.docs = it }
                     }
                     RequestKind.GRAPHQL -> {
                         tab.headers.clear()

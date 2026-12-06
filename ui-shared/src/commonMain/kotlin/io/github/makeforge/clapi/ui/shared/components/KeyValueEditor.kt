@@ -74,6 +74,7 @@ import org.jetbrains.compose.resources.painterResource
 fun KeyValueEditor(
     entries: MutableList<MutableKeyValue>,
     tag: String,
+    modifier: Modifier = Modifier,
     state: AppState? = null,
     tab: RequestTabState? = null,
     onDirty: () -> Unit,
@@ -81,7 +82,7 @@ fun KeyValueEditor(
     val isHeaderEditor = tag == "header"
     val isVariableEditor = tag == "variable"
     val showTypeColumn = isHeaderEditor || isVariableEditor || entries.any { it.kind == HeaderKind.INHERITED }
-    Column(modifier = Modifier.fillMaxSize().background(ClapiColors.Background).padding(8.dp)) {
+    Column(modifier = modifier.fillMaxSize().background(ClapiColors.Background).padding(8.dp)) {
         // Column header labels
         Row(
             modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),

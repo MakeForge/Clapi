@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -25,6 +26,7 @@ import androidx.compose.ui.unit.sp
 import io.github.makeforge.clapi.core.model.opencollection.RabbitMqOperationMode
 import io.github.makeforge.clapi.ui.shared.components.handPointerHover
 import io.github.makeforge.clapi.ui.shared.components.history.ResponseHistoryDropdownButton
+import io.github.makeforge.clapi.ui.shared.platform.PlatformColumnVerticalScrollbar
 import io.github.makeforge.clapi.ui.shared.platform.copyToClipboard
 import io.github.makeforge.clapi.ui.shared.state.AppState
 import io.github.makeforge.clapi.ui.shared.state.RequestTabState
@@ -37,20 +39,22 @@ fun RabbitMqRpcReplyPane(
     modifier: Modifier = Modifier,
     state: AppState? = null,
 ) {
+    val rmq = tab.rabbitMqPayload ?: return
     val historyRequestId = if (!tab.isHistorySnapshotTab) {
         state?.findRequestNodeForTab(tab)?.id ?: tab.id
     } else {
         null
     }
+    val scrollState = rememberScrollState()
+    Box(modifier = modifier.fillMaxSize().background(ClapiColors.Surface)) {
     Column(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
-            .background(ClapiColors.Surface)
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .verticalScroll(scrollState)
+            .padding(start = 16.dp, top = 16.dp, bottom = 16.dp, end = 20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (tab.rabbitMqMode == RabbitMqOperationMode.PUBLISH) {
+        if (rmq.mode == RabbitMqOperationMode.PUBLISH) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -61,7 +65,7 @@ fun RabbitMqRpcReplyPane(
                     ResponseHistoryDropdownButton(requestId = historyRequestId, state = state)
                 }
             }
-            val res = tab.rabbitMqLastPublishResult
+            val res = rmq.runtime.lastPublishResult
             if (res == null) {
                 Text("Click Publish to send a message to RabbitMQ.", color = ClapiColors.OnSurfaceDim, fontSize = 12.sp)
             } else {
@@ -96,7 +100,7 @@ fun RabbitMqRpcReplyPane(
                     ResponseHistoryDropdownButton(requestId = historyRequestId, state = state)
                 }
             }
-            val res = tab.rabbitMqLastRpcResult
+            val res = rmq.runtime.lastRpcResult
             if (res == null) {
                 Text("Click Send RPC to publish a correlated request and await a reply.", color = ClapiColors.OnSurfaceDim, fontSize = 12.sp)
             } else {
@@ -175,5 +179,11 @@ fun RabbitMqRpcReplyPane(
                 )
             }
         }
+    }
+    PlatformColumnVerticalScrollbar(
+        scrollState = scrollState,
+        modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
+        testTag = "rabbitmq-rpc-reply-scrollbar",
+    )
     }
 }

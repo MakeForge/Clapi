@@ -94,8 +94,9 @@ class Phase3StateIsolationAndBoundsTest {
         assertEquals("chunk-201", tab.streamChunks.first())
         assertEquals("chunk-5200", tab.streamChunks.last())
 
+        val wsTab = RequestTabState.webSocket(id = "tab-ws", name = "WS Tab")
         for (i in 1..1_100) {
-            tab.appendWebSocketLogMessage(
+            wsTab.appendWebSocketLogMessage(
                 WebSocketLogMessage(
                     id = "ws-$i",
                     timestamp = i.toLong(),
@@ -106,8 +107,8 @@ class Phase3StateIsolationAndBoundsTest {
                 )
             )
         }
-        assertEquals(RequestTabState.MAX_WEBSOCKET_LOGS, tab.webSocketLogMessages.size)
-        assertEquals("msg-101", tab.webSocketLogMessages.first().payload)
-        assertEquals("msg-1100", tab.webSocketLogMessages.last().payload)
+        assertEquals(RequestTabState.MAX_WEBSOCKET_LOGS, wsTab.webSocketLogMessages.size)
+        assertEquals("msg-101", wsTab.webSocketLogMessages.first().payload)
+        assertEquals("msg-1100", wsTab.webSocketLogMessages.last().payload)
     }
 }

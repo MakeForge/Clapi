@@ -22,6 +22,10 @@ import io.github.makeforge.clapi.ui.shared.state.CollectionNode
 import io.github.makeforge.clapi.ui.shared.state.MutableFormDataRow
 import io.github.makeforge.clapi.ui.shared.state.MutableKeyValue
 import io.github.makeforge.clapi.ui.shared.state.RequestTabState
+import io.github.makeforge.clapi.ui.shared.state.parseQueryPairs
+import io.github.makeforge.clapi.ui.shared.state.splitRequestUrl
+import io.github.makeforge.clapi.ui.shared.state.syncParamsFromUrl
+import io.github.makeforge.clapi.ui.shared.state.syncUrlFromParams
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -95,24 +99,26 @@ class RequestReliabilityTest {
         assertEquals(first + 1, tab.persistenceRevision)
         assertTrue(tab.isDirty)
         tab.markSaved()
-        tab.mcpConfig = tab.mcpConfig.copy(headers = listOf(KeyValueEntry("X-MCP", "changed")))
-        tab.markDirty()
-        assertTrue(tab.isDirty)
-        val a = tab.mcpConfig.copy(
+        val mcpTab = RequestTabState.mcp()
+        mcpTab.markSaved()
+        mcpTab.mcpConfig = mcpTab.mcpConfig.copy(headers = listOf(KeyValueEntry("X-MCP", "changed")))
+        mcpTab.markDirty()
+        assertTrue(mcpTab.isDirty)
+        val a = mcpTab.mcpConfig.copy(
             args = listOf("--mode", "dev"), env = mapOf("A" to "1", "B" to "2"),
             workingDir = "/tmp/service", oauth = McpOAuthConfig(redirectPort = 9000),
         )
-        tab.mcpConfig = a
-        val fingerprint = tab.mcpClientFingerprint()
-        tab.mcpConfig = a.copy(env = mapOf("B" to "2", "A" to "1"))
-        assertEquals(fingerprint, tab.mcpClientFingerprint())
-        tab.mcpConfig = a.copy(oauth = a.oauth?.copy(redirectPort = 9001))
-        assertTrue(fingerprint != tab.mcpClientFingerprint())
+        mcpTab.mcpConfig = a
+        val fingerprint = mcpTab.mcpClientFingerprint()
+        mcpTab.mcpConfig = a.copy(env = mapOf("B" to "2", "A" to "1"))
+        assertEquals(fingerprint, mcpTab.mcpClientFingerprint())
+        mcpTab.mcpConfig = a.copy(oauth = a.oauth?.copy(redirectPort = 9001))
+        assertTrue(fingerprint != mcpTab.mcpClientFingerprint())
     }
 
     @Test
     fun mcp_fingerprint_changes_for_every_persisted_configuration_field() {
-        val tab = RequestTabState()
+        val tab = RequestTabState.mcp()
         fun fingerprint(config: McpConnectionConfig): String {
             tab.mcpConfig = config
             return tab.mcpClientFingerprint()

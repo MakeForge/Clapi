@@ -17,27 +17,32 @@ fun saveRequest(
     tab: RequestTabState,
     onSaved: (() -> Unit)? = null,
 ) {
-    if (tab.isMockServerTab) {
-        tab.mockServerSaveAction?.invoke()
+    val mockPayload = tab.mockServerPayload
+    if (mockPayload != null) {
+        mockPayload.saveAction?.invoke()
         onSaved?.invoke()
+        return
+    }
+    if (tab.payload is io.github.makeforge.clapi.ui.shared.state.tab.HistorySnapshotTabPayload) {
         return
     }
     tab.syncSystemHeaders()
     scope.launch {
         try {
             val checkpoint = tab.captureSaveCheckpoint()
-            if (tab.isCollectionTab && tab.storageType == StorageType.GIT && tab.gitRemoteUrl.isNotBlank()) {
+            val collPayload = tab.collectionPayload
+            if (collPayload != null && collPayload.storageType == StorageType.GIT && collPayload.gitRemoteUrl.isNotBlank()) {
                 try {
                     withContext(ioDispatcher) {
                         state.gitRepositoryManager.ensureClonedOrCheckedOut(
-                            tab.gitRemoteUrl.trim(),
-                            tab.gitBranch.trim().ifBlank { "main" },
+                            collPayload.gitRemoteUrl.trim(),
+                            collPayload.gitBranch.trim().ifBlank { "main" },
                         )
                     }
-                    tab.storageError = null
+                    collPayload.storageError = null
                 } catch (e: Exception) {
-                    tab.storageError = e.message ?: "Failed to clone or checkout Git repository"
-                    state.log("✗ Failed to configure Git storage: ${tab.storageError}", LogLevel.ERROR)
+                    collPayload.storageError = e.message ?: "Failed to clone or checkout Git repository"
+                    state.log("✗ Failed to configure Git storage: ${collPayload.storageError}", LogLevel.ERROR)
                     return@launch
                 }
             }

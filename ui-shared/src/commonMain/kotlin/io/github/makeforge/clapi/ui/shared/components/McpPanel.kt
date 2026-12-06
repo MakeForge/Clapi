@@ -10,8 +10,12 @@ import io.github.makeforge.clapi.ui.shared.state.RequestTabState
 import kotlinx.serialization.json.JsonObject
 
 @Composable
-fun McpPanel(state: AppState, tab: RequestTabState) {
-    DelegateMcpPanel(state = state, tab = tab)
+fun McpPanel(
+    state: AppState,
+    tab: RequestTabState,
+    modifier: Modifier = Modifier,
+) {
+    DelegateMcpPanel(state = state, tab = tab, modifier = modifier)
 }
 
 @Composable

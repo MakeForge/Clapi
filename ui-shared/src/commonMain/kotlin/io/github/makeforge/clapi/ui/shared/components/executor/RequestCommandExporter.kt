@@ -10,10 +10,13 @@ import io.github.makeforge.clapi.core.model.json.Json5
 import io.github.makeforge.clapi.core.network.VariableResolver
 import io.github.makeforge.clapi.core.network.encodeBase64
 import io.github.makeforge.clapi.core.network.encodeGraphQlEnvelope
-import io.github.makeforge.clapi.ui.shared.components.encodeOrderedQuery
-import io.github.makeforge.clapi.ui.shared.components.joinRequestUrl
+import io.github.makeforge.clapi.ui.shared.state.encodeOrderedQuery
+import io.github.makeforge.clapi.ui.shared.state.joinRequestUrl
+import io.github.makeforge.clapi.ui.shared.components.CopyFormatOption
+import io.github.makeforge.clapi.ui.shared.platform.copyToClipboard as platformCopyToClipboard
 import io.github.makeforge.clapi.ui.shared.state.AppState
 import io.github.makeforge.clapi.ui.shared.state.RequestTabState
+import io.github.makeforge.clapi.ui.shared.state.tab.HttpTabPayload
 
 fun buildCurlCommand(
     tab: RequestTabState,
@@ -43,6 +46,40 @@ fun buildCurlCommand(
 
 fun buildCurlCommandRaw(tab: RequestTabState, allowJson5: Boolean = true): String =
     buildCurlCommand(tab, emptyList(), allowJson5)
+
+fun buildCopyFormats(tab: RequestTabState, state: AppState): List<CopyFormatOption> {
+    val http = tab.payload as? HttpTabPayload
+    val bodyType = http?.body?.bodyType ?: tab.bodyType
+    val formRows = http?.body?.formRows ?: tab.formRows
+    val layers = state.activeVariableLayers(tab)
+    val fileReason = when {
+        bodyType == BodyType.BINARY -> "Embedded binary has no reusable file path"
+        bodyType == BodyType.FORM_DATA && formRows.any { it.enabled && it.type == FormEntryType.FILE } ->
+            "Embedded multipart file has no reusable file path"
+        else -> null
+    }
+    val headers = copyHeaderList(tab, layers, omitMultipartContentType = false)
+    val duplicateHeaders = headers.map { it.first.lowercase() }.distinct().size != headers.size
+    val mapReason = fileReason ?: if (duplicateHeaders) "Duplicate headers cannot be represented by this API" else null
+    val multipartKeys = formRows.filter { it.enabled }.map { it.key }
+    val powerShellReason = mapReason ?: if (
+        bodyType == BodyType.FORM_DATA && multipartKeys.distinct().size != multipartKeys.size
+    ) "Duplicate multipart field names cannot be represented by PowerShell -Form" else null
+    fun copySafe(text: String) {
+        runCatching { platformCopyToClipboard(text) }
+    }
+    return listOf(
+        CopyFormatOption("cURL", fileReason == null, fileReason) {
+            copySafe(buildCurlCommand(tab, layers, state.settings.allowJson5InJsonBodies, state))
+        },
+        CopyFormatOption("Python", mapReason == null, mapReason) {
+            copySafe(buildPythonCommand(tab, layers, state.settings.allowJson5InJsonBodies, state))
+        },
+        CopyFormatOption("PowerShell", powerShellReason == null, powerShellReason) {
+            copySafe(buildPowerShellCommand(tab, layers, state.settings.allowJson5InJsonBodies, state))
+        },
+    )
+}
 
 /** Python `requests` snippet resolving {{vars}}. */
 fun buildPythonCommand(

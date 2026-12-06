@@ -136,7 +136,8 @@ fun MockServerEditor(
     state: AppState,
     modifier: Modifier = Modifier,
 ) {
-    val mockId = tab.mockServerId ?: return
+    val mock = tab.mockServerPayload ?: return
+    val mockId = mock.mockServerId
     val scope = rememberCoroutineScope()
     val records by state.mockServerManager.records.collectAsState()
     val runtimeStates by state.mockServerManager.runtimeStates.collectAsState()
@@ -149,10 +150,10 @@ fun MockServerEditor(
     // Initialize draft on first composition if empty
     LaunchedEffect(mockId, record?.id) {
         if (record != null) {
-            tab.mockServerProtocol = record.protocol
-            if (tab.mockServerYamlDraft.isEmpty() && !tab.isDirty) {
-                tab.mockServerYamlDraft = record.rawYaml
-                tab.mockServerRevisionSynced = record.revision
+            mock.protocol = record.protocol
+            if (mock.yamlDraft.isEmpty() && !tab.isDirty) {
+                mock.yamlDraft = record.rawYaml
+                mock.revisionSynced = record.revision
                 tab.name = record.displayName
             }
         }
@@ -162,17 +163,17 @@ fun MockServerEditor(
     var hasExternalConflict by remember(mockId) { mutableStateOf(false) }
     LaunchedEffect(record?.revision) {
         val rec = record ?: return@LaunchedEffect
-        tab.mockServerProtocol = rec.protocol
-        if (rec.revision > tab.mockServerRevisionSynced) {
+        mock.protocol = rec.protocol
+        if (rec.revision > mock.revisionSynced) {
             if (!tab.isDirty) {
-                tab.mockServerYamlDraft = rec.rawYaml
-                tab.mockServerRevisionSynced = rec.revision
+                mock.yamlDraft = rec.rawYaml
+                mock.revisionSynced = rec.revision
                 tab.name = rec.displayName
                 hasExternalConflict = false
-            } else if (rec.rawYaml != tab.mockServerYamlDraft) {
+            } else if (rec.rawYaml != mock.yamlDraft) {
                 hasExternalConflict = true
             } else {
-                tab.mockServerRevisionSynced = rec.revision
+                mock.revisionSynced = rec.revision
                 tab.isDirty = false
                 hasExternalConflict = false
             }
@@ -182,11 +183,11 @@ fun MockServerEditor(
     // Live debounced validation (~250ms) for toolbar pill & diagnostics bar
     var liveIssues by remember(mockId) { mutableStateOf<List<MockValidationIssue>>(emptyList()) }
     var configuredHost by remember(mockId) { mutableStateOf(record?.document?.server?.host ?: "127.0.0.1") }
-    var detectedProtocol by remember(mockId) { mutableStateOf(record?.protocol ?: tab.mockServerProtocol) }
+    var detectedProtocol by remember(mockId) { mutableStateOf(record?.protocol ?: mock.protocol) }
 
-    LaunchedEffect(tab.mockServerYamlDraft) {
+    LaunchedEffect(mock.yamlDraft) {
         delay(250L)
-        val draft = tab.mockServerYamlDraft
+        val draft = mock.yamlDraft
         val parsed = withContext(Dispatchers.Default) {
             state.mockServerManager.validateYaml(draft)
         }
@@ -194,7 +195,7 @@ fun MockServerEditor(
         parsed.document?.server?.host?.let { configuredHost = it }
         parsed.document?.protocol?.let {
             detectedProtocol = it
-            tab.mockServerProtocol = it
+            mock.protocol = it
         }
     }
 
@@ -211,7 +212,7 @@ fun MockServerEditor(
             SyntaxHighlighterRegistry.registerBuiltinHighlighters()
         }
         EditorViewModel(
-            initialText = tab.mockServerYamlDraft.ifEmpty { record?.rawYaml.orEmpty() },
+            initialText = mock.yamlDraft.ifEmpty { record?.rawYaml.orEmpty() },
             languageMode = LanguageMode.YAML,
             languageProvider = MockServerYamlLanguageProvider(state.mockServerManager.validator),
         )
@@ -221,7 +222,7 @@ fun MockServerEditor(
     }
 
     val applyAndSave: () -> Unit = {
-        val draft = tab.mockServerYamlDraft
+        val draft = mock.yamlDraft
         scope.launch(ioDispatcher) {
             val result = state.mockServerManager.updateYaml(
                 idOrName = mockId,
@@ -229,8 +230,8 @@ fun MockServerEditor(
                 persistEvenIfInvalid = true,
             )
             withContext(Dispatchers.Main) {
-                tab.mockServerRevisionSynced = result.record.revision
-                tab.mockServerProtocol = result.record.protocol
+                mock.revisionSynced = result.record.revision
+                mock.protocol = result.record.protocol
                 detectedProtocol = result.record.protocol
                 tab.name = result.record.displayName
                 tab.isDirty = false
@@ -251,10 +252,10 @@ fun MockServerEditor(
     }
 
     DisposableEffect(tab, applyAndSave) {
-        tab.mockServerSaveAction = applyAndSave
+        mock.saveAction = applyAndSave
         onDispose {
-            if (tab.mockServerSaveAction === applyAndSave) {
-                tab.mockServerSaveAction = null
+            if (mock.saveAction === applyAndSave) {
+                mock.saveAction = null
             }
         }
     }
@@ -311,9 +312,9 @@ fun MockServerEditor(
                     scope.launch(ioDispatcher) {
                         // Apply latest draft before starting if dirty and valid
                         if (!isRunning && tab.isDirty) {
-                            val pre = state.mockServerManager.updateYaml(mockId, tab.mockServerYamlDraft, persistEvenIfInvalid = true)
+                            val pre = state.mockServerManager.updateYaml(mockId, mock.yamlDraft, persistEvenIfInvalid = true)
                             withContext(Dispatchers.Main) {
-                                tab.mockServerRevisionSynced = pre.record.revision
+                                mock.revisionSynced = pre.record.revision
                                 tab.name = pre.record.displayName
                                 tab.isDirty = false
                             }
@@ -536,8 +537,8 @@ fun MockServerEditor(
                         .background(ClapiColors.Primary.copy(alpha = 0.14f))
                         .pointerHoverIcon(PointerIcon.Hand)
                         .clickable {
-                            tab.mockServerYamlDraft = record.rawYaml
-                            tab.mockServerRevisionSynced = record.revision
+                            mock.yamlDraft = record.rawYaml
+                            mock.revisionSynced = record.revision
                             tab.name = record.displayName
                             tab.isDirty = false
                             hasExternalConflict = false
@@ -553,7 +554,7 @@ fun MockServerEditor(
                         .clip(RoundedCornerShape(4.dp))
                         .pointerHoverIcon(PointerIcon.Hand)
                         .clickable {
-                            tab.mockServerRevisionSynced = record.revision
+                            mock.revisionSynced = record.revision
                             hasExternalConflict = false
                         }
                         .padding(horizontal = 8.dp, vertical = 3.dp)
@@ -571,9 +572,9 @@ fun MockServerEditor(
             first = {
                 Column(modifier = Modifier.fillMaxSize()) {
                     CodeEditor(
-                        text = tab.mockServerYamlDraft,
+                        text = mock.yamlDraft,
                         onTextChange = { updated ->
-                            tab.mockServerYamlDraft = updated
+                            mock.yamlDraft = updated
                             tab.isDirty = updated != record?.rawYaml
                         },
                         language = SyntaxLanguage.YAML,

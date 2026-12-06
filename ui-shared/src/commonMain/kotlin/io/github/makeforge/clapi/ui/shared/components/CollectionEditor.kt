@@ -2,6 +2,8 @@ package io.github.makeforge.clapi.ui.shared.components
 
 import io.github.makeforge.clapi.ui.shared.components.collectioneditor.CollectionProtobufSettings
 import io.github.makeforge.clapi.ui.shared.components.collectioneditor.CollectionStorageSettings
+import io.github.makeforge.clapi.ui.shared.components.editor.EditorSubTabBar
+import io.github.makeforge.clapi.ui.shared.components.editor.EditorSubTabItem
 
 import org.jetbrains.compose.resources.painterResource
 import io.github.makeforge.clapi.ui.shared.generated.resources.Res
@@ -102,12 +104,9 @@ fun CollectionEditor(
     onPickImportPaths: ((onSelected: (List<String>) -> Unit) -> Unit)? = null,
     onOpenFile: ((String) -> Unit)? = null,
 ) {
-    var selectedTab by remember(tab) { mutableStateOf(tab.selectedCollectionEditorTab) }
-
-    fun markDirty() {
-        tab.markDirty()
-        tab.recomputeDirty()
-    }
+    val collectionPayload = tab.collectionPayload ?: return
+    val selectedTab = collectionPayload.selectedTab
+    val markDirty = { tab.markDirty() }
 
     Column(
         modifier = modifier
@@ -164,70 +163,39 @@ fun CollectionEditor(
             }
         }
 
-        // Tab bar for Collection Editor (Info first on the left)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(38.dp)
-                .background(ClapiColors.Surface)
-                .padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            CollectionEditorTab.entries.forEach { editorTab ->
-                val isSelected = selectedTab == editorTab
-                val tag = when (editorTab) {
-                    CollectionEditorTab.INFO -> "collection-tab-info"
-                    CollectionEditorTab.STORAGE -> "collection-tab-storage"
-                    CollectionEditorTab.VARIABLES -> "collection-tab-variables"
-                    CollectionEditorTab.HEADERS -> "collection-tab-headers"
-                    CollectionEditorTab.AUTH -> "collection-tab-auth"
-                    CollectionEditorTab.PRE_REQUEST -> "collection-tab-pre-request"
-                    CollectionEditorTab.TESTS -> "collection-tab-tests"
-                    CollectionEditorTab.PROTOBUF -> "collection-tab-protobuf"
-                }
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(
-                            if (isSelected) ClapiColors.SurfaceContainer
-                            else Color.Transparent
-                        )
-                        .clickable {
-                            selectedTab = editorTab
-                            tab.selectedCollectionEditorTab = editorTab
-                        }
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                        .testTag(tag),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            text = editorTab.label,
-                            fontSize = 13.sp,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (isSelected) ClapiColors.OnSurface else ClapiColors.OnSurfaceDim,
-                        )
-                        val count = when (editorTab) {
-                            CollectionEditorTab.VARIABLES -> tab.variables.count { it.enabled && it.key.isNotBlank() }
-                            CollectionEditorTab.HEADERS -> tab.headers.count { it.enabled && it.key.isNotBlank() }
-                            CollectionEditorTab.PROTOBUF -> tab.collectionProtoFiles.size
-                            else -> 0
-                        }
-                        if (count > 0) {
-                            Text(
-                                text = count.toString(),
-                                fontSize = 11.sp,
-                                color = ClapiColors.Primary,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
-                }
+        // Unified scrollable desktop sub-tab bar for Collection Editor
+        val tabItems = CollectionEditorTab.entries.map { editorTab ->
+            val tag = when (editorTab) {
+                CollectionEditorTab.INFO -> "collection-tab-info"
+                CollectionEditorTab.STORAGE -> "collection-tab-storage"
+                CollectionEditorTab.VARIABLES -> "collection-tab-variables"
+                CollectionEditorTab.HEADERS -> "collection-tab-headers"
+                CollectionEditorTab.AUTH -> "collection-tab-auth"
+                CollectionEditorTab.PRE_REQUEST -> "collection-tab-pre-request"
+                CollectionEditorTab.TESTS -> "collection-tab-tests"
+                CollectionEditorTab.PROTOBUF -> "collection-tab-protobuf"
             }
+            val count = when (editorTab) {
+                CollectionEditorTab.VARIABLES -> collectionPayload.variables.count { it.enabled && it.key.isNotBlank() }
+                CollectionEditorTab.HEADERS -> collectionPayload.headers.count { it.enabled && it.key.isNotBlank() }
+                CollectionEditorTab.PROTOBUF -> collectionPayload.protoFiles.size
+                else -> null
+            }
+            EditorSubTabItem(
+                id = editorTab,
+                label = editorTab.label,
+                testTag = tag,
+                badgeCount = count,
+            )
         }
+        EditorSubTabBar(
+            tabs = tabItems,
+            selectedTab = selectedTab,
+            onTabSelected = { collectionPayload.selectedTab = it },
+            barTestTag = "collection-editor-tabs",
+            rowTestTag = "collection-editor-tab-row",
+            scrollbarTestTag = "collection-editor-tabs-scrollbar",
+        )
 
         // Tab content
         Box(

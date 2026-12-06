@@ -76,8 +76,9 @@ fun HistorySnapshotView(
     state: AppState,
     modifier: Modifier = Modifier,
 ) {
+    val historyPayload = tab.historyPayload ?: return
     val scope = rememberCoroutineScope()
-    val detail = tab.historySnapshotDetail
+    val detail = historyPayload.detail
 
     Column(
         modifier = modifier
@@ -85,7 +86,7 @@ fun HistorySnapshotView(
             .background(ClapiColors.Background)
             .testTag("history-snapshot-view"),
     ) {
-        if (tab.historySnapshotLoading) {
+        if (historyPayload.isLoading) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(modifier = Modifier.size(28.dp), color = ClapiColors.Primary)
             }
@@ -95,7 +96,7 @@ fun HistorySnapshotView(
         if (detail == null) {
             Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                 Text(
-                    text = tab.historySnapshotError ?: Strings.t("history_snapshot_payload_unavailable"),
+                    text = historyPayload.error ?: Strings.t("history_snapshot_payload_unavailable"),
                     color = ClapiColors.OnSurfaceVariant,
                     fontSize = 13.sp,
                 )

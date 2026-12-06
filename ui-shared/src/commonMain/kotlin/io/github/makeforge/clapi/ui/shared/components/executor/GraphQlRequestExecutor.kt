@@ -21,9 +21,9 @@ import io.github.makeforge.clapi.core.network.oauth2.OAuth2TokenClient
 import io.github.makeforge.clapi.core.network.vault.SecretResolutionService
 import io.github.makeforge.clapi.core.scripting.ClapiScriptEngine
 import io.github.makeforge.clapi.core.scripting.ScriptContext
-import io.github.makeforge.clapi.ui.shared.components.encodeOrderedQuery
-import io.github.makeforge.clapi.ui.shared.components.parseQueryPairs
-import io.github.makeforge.clapi.ui.shared.components.splitRequestUrl
+import io.github.makeforge.clapi.ui.shared.state.encodeOrderedQuery
+import io.github.makeforge.clapi.ui.shared.state.parseQueryPairs
+import io.github.makeforge.clapi.ui.shared.state.splitRequestUrl
 import io.github.makeforge.clapi.ui.shared.network.NetworkClientFactory
 import io.github.makeforge.clapi.ui.shared.platform.currentTimeMillis
 import io.github.makeforge.clapi.ui.shared.state.AppSettings
