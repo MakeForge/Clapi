@@ -5,7 +5,7 @@ All notable changes to Clapi are documented here.
 
 ---
 
-## [1.1.0] - TBD
+## [1.1.0] - 2026-12-06
 
 ### New Features
 
