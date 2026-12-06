@@ -210,19 +210,96 @@ jobs:
             :ui-desktop:verifyDistributableRuntime \
             --no-daemon --stacktrace
 
-      # ── 6b. Build – Windows (NSIS .exe) ──────────────────────────────────────
-      - name: Build native package (Windows)
+      # ── 6b. Build – Windows (NSIS .exe + Microsoft Store AppX/MSIX) ──────────
+      - name: Build native packages (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           .\gradlew.bat `
             clean `
             :ui-desktop:packageNsis `
+            :ui-desktop:packageAppX `
             :ui-desktop:createDistributable `
             :ui-desktop:packageClapiJar `
             :ui-desktop:verifyPackagedRuntime `
             :ui-desktop:verifyDistributableRuntime `
             --no-daemon --stacktrace
+
+      - name: Package and verify Microsoft Store MSIX (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+
+          $appx = Get-ChildItem -Path "ui-desktop/build/compose/binaries/main/appx" -Filter "*.appx" -File -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $appx) {
+            throw "ERROR: No *.appx found under ui-desktop/build/compose/binaries/main/appx"
+          }
+          Write-Host "Found AppX package: $($appx.FullName)"
+
+          $makeAppx = Get-ChildItem -Path "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\MakeAppx.exe" -File -ErrorAction SilentlyContinue |
+            Sort-Object { [version](Split-Path (Split-Path $_.DirectoryName -Parent) -Leaf) } -Descending |
+            Select-Object -First 1
+          if (-not $makeAppx) {
+            throw "ERROR: MakeAppx.exe not found under Windows Kits 10 SDK."
+          }
+          Write-Host "Using MakeAppx: $($makeAppx.FullName)"
+
+          $unpackDir = Join-Path $env:RUNNER_TEMP "clapi-msix-unpack"
+          if (Test-Path $unpackDir) { Remove-Item -Recurse -Force $unpackDir }
+          New-Item -ItemType Directory -Path $unpackDir | Out-Null
+
+          & $makeAppx.FullName unpack /p $appx.FullName /d $unpackDir /o
+
+          # Verify Microsoft Partner Center identity and manifest metadata before packing
+          $manifestPath = Join-Path $unpackDir "AppxManifest.xml"
+          if (-not (Test-Path $manifestPath)) {
+            throw "ERROR: AppxManifest.xml not found in unpacked AppX directory."
+          }
+          [xml]$manifest = Get-Content -Path $manifestPath -Raw -Encoding UTF8
+          $identity = $manifest.Package.Identity
+          $props = $manifest.Package.Properties
+          $tdf = $manifest.Package.Dependencies.TargetDeviceFamily | Select-Object -First 1
+
+          Write-Host "Manifest Identity: Name=$($identity.Name), Publisher=$($identity.Publisher), Version=$($identity.Version)"
+          Write-Host "Manifest PublisherDisplayName=$($props.PublisherDisplayName), MinVersion=$($tdf.MinVersion)"
+
+          if ($identity.Name -ne "MakeForge.Clapi") {
+            throw "ERROR: Expected Package/Identity/Name 'MakeForge.Clapi', got '$($identity.Name)'"
+          }
+          if ($identity.Publisher -ne "CN=11326714-6422-4587-86CD-4C27D72C66B0") {
+            throw "ERROR: Unexpected Package/Identity/Publisher '$($identity.Publisher)'"
+          }
+          if ($props.PublisherDisplayName -ne "MakeForge") {
+            throw "ERROR: Expected PublisherDisplayName 'MakeForge', got '$($props.PublisherDisplayName)'"
+          }
+          if (-not $identity.Version.StartsWith("$($env:VERSION).")) {
+            throw "ERROR: Expected Package/Identity/Version starting with '$($env:VERSION).', got '$($identity.Version)'"
+          }
+          if ($tdf.MinVersion -ne "10.0.17763.0") {
+            throw "ERROR: Expected TargetDeviceFamily MinVersion '10.0.17763.0', got '$($tdf.MinVersion)'"
+          }
+
+          # Remove any footprint files before repacking cleanly as .msix
+          foreach ($footprint in @("AppxBlockMap.xml", "[Content_Types].xml", "AppxSignature.p7x", "AppxMetadata")) {
+            $fp = Join-Path $unpackDir $footprint
+            if (Test-Path $fp) { Remove-Item -Recurse -Force $fp }
+          }
+
+          $storeDir = "ui-desktop/build/store"
+          New-Item -ItemType Directory -Path $storeDir -Force | Out-Null
+          $msixPath = Join-Path $storeDir "Clapi-$($env:VERSION)-windows-x64.msix"
+
+          & $makeAppx.FullName pack /o /h SHA256 /d $unpackDir /p $msixPath
+          Remove-Item -Recurse -Force $unpackDir
+
+          if (-not (Test-Path $msixPath) -or (Get-Item $msixPath).Length -le 0) {
+            throw "ERROR: Failed to generate non-empty MSIX package at $msixPath"
+          }
+          Get-Item $msixPath | Format-Table Name, Length -AutoSize
 
       # ── 7. Collect, rename, and stage artifacts ───────────────────────────────
       #    Final layout of ui-desktop/build/distribute/:
@@ -313,6 +390,14 @@ jobs:
         with:
           name: clapi-${{ matrix.platform }}-${{ github.sha }}
           path: ui-desktop/build/distribute/
+          if-no-files-found: error
+
+      - name: Upload Microsoft Store MSIX artifact
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: clapi-windows-msix-${{ github.sha }}
+          path: ui-desktop/build/store/
           if-no-files-found: error
 
   build-macos:
@@ -718,3 +803,99 @@ jobs:
           git add Casks/clapi.rb
           git commit -m "clapi ${VERSION}"
           git push origin HEAD
+
+  # ─── Microsoft Store submission (tag pushes only, when secrets are set) ────
+  publish-microsoft-store:
+    name: Publish to Microsoft Store
+    needs: [release]
+    runs-on: windows-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: read
+
+    steps:
+      - name: Check Microsoft Store credentials
+        id: check_secrets
+        shell: pwsh
+        env:
+          MSSTORE_TENANT_ID: ${{ secrets.MSSTORE_TENANT_ID }}
+          MSSTORE_SELLER_ID: ${{ secrets.MSSTORE_SELLER_ID }}
+          MSSTORE_CLIENT_ID: ${{ secrets.MSSTORE_CLIENT_ID }}
+          MSSTORE_CLIENT_SECRET: ${{ secrets.MSSTORE_CLIENT_SECRET }}
+        run: |
+          $missing = @()
+          foreach ($name in @('MSSTORE_TENANT_ID', 'MSSTORE_SELLER_ID', 'MSSTORE_CLIENT_ID', 'MSSTORE_CLIENT_SECRET')) {
+            if ([string]::IsNullOrWhiteSpace((Get-Item "env:$name" -ErrorAction SilentlyContinue).Value)) {
+              $missing += $name
+            }
+          }
+          if ($missing.Count -gt 0) {
+            Write-Host "::notice::Skipping Microsoft Store submission because required secret(s) are not configured: $($missing -join ', '). Download the 'clapi-windows-msix-${{ github.sha }}' artifact to upload manually to Partner Center."
+            "configured=false" >> $env:GITHUB_OUTPUT
+          } else {
+            "configured=true" >> $env:GITHUB_OUTPUT
+          }
+
+      - name: Checkout Clapi
+        if: steps.check_secrets.outputs.configured == 'true'
+        uses: actions/checkout@v4
+
+      - name: Read app version
+        id: version
+        if: steps.check_secrets.outputs.configured == 'true'
+        shell: pwsh
+        run: |
+          $line = Get-Content gradle.properties | Where-Object { $_ -match '^appVersion=' } | Select-Object -First 1
+          if (-not $line) {
+            throw "ERROR: appVersion not found in gradle.properties"
+          }
+          $version = ($line -split '=', 2)[1].Trim()
+          "version=$version" >> $env:GITHUB_OUTPUT
+          Write-Host "Detected app version: $version"
+
+      - name: Download Microsoft Store MSIX artifact
+        if: steps.check_secrets.outputs.configured == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: clapi-windows-msix-${{ github.sha }}
+          path: msix-artifacts
+
+      - name: Setup Microsoft Store Developer CLI
+        if: steps.check_secrets.outputs.configured == 'true'
+        uses: microsoft/microsoft-store-apppublisher@v1.4
+
+      - name: Configure Microsoft Store CLI
+        if: steps.check_secrets.outputs.configured == 'true'
+        shell: pwsh
+        env:
+          MSSTORE_TENANT_ID: ${{ secrets.MSSTORE_TENANT_ID }}
+          MSSTORE_SELLER_ID: ${{ secrets.MSSTORE_SELLER_ID }}
+          MSSTORE_CLIENT_ID: ${{ secrets.MSSTORE_CLIENT_ID }}
+          MSSTORE_CLIENT_SECRET: ${{ secrets.MSSTORE_CLIENT_SECRET }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+
+          msstore settings --enableTelemetry false
+          msstore reconfigure `
+            --tenantId $env:MSSTORE_TENANT_ID `
+            --sellerId $env:MSSTORE_SELLER_ID `
+            --clientId $env:MSSTORE_CLIENT_ID `
+            --clientSecret $env:MSSTORE_CLIENT_SECRET
+
+      - name: Publish MSIX to Microsoft Store
+        if: steps.check_secrets.outputs.configured == 'true'
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+
+          $msix = Join-Path "msix-artifacts" "Clapi-$($env:VERSION)-windows-x64.msix"
+          if (-not (Test-Path $msix)) {
+            Get-ChildItem -Path "msix-artifacts" -ErrorAction SilentlyContinue
+            throw "ERROR: Expected MSIX package not found at $msix"
+          }
+          Write-Host "Publishing $msix to Microsoft Store (Product ID: 9N7ZLTZR3Z0Z)..."
+          msstore publish $msix --appId 9N7ZLTZR3Z0Z --replacePackages --uploadTimeout 600

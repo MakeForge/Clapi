@@ -287,7 +287,8 @@ nucleus.application {
         // Target every platform; each CI runner builds only what it supports.
         targetFormats(
             TargetFormat.Dmg,  // macOS
-            TargetFormat.Nsis, // Windows (switched from Msi)
+            TargetFormat.Nsis, // Windows (GitHub Releases .exe installer)
+            TargetFormat.AppX, // Windows (Microsoft Store AppX/MSIX)
             TargetFormat.Deb,  // Linux (Debian)
             TargetFormat.Rpm,  // Linux (Fedora)
         )
@@ -319,6 +320,22 @@ nucleus.application {
                 createStartMenuShortcut = true
                 runAfterFinish = true
                 license.set(layout.buildDirectory.file("generated/distribution-legal/nsis/LICENSE.txt"))
+            }
+            appx {
+                applicationId        = "Clapi"
+                displayName          = "Clapi"
+                identityName         = "MakeForge.Clapi"
+                publisher            = "CN=11326714-6422-4587-86CD-4C27D72C66B0"
+                publisherDisplayName = "MakeForge"
+                minVersion           = "10.0.17763.0"
+                maxVersionTested     = "10.0.26100.0"
+                backgroundColor      = "transparent"
+                setBuildNumber       = false
+                val appxIcon = project.file("src/desktopMain/resources/icons/clapi-icon-1024.png")
+                storeLogo.set(appxIcon)
+                square44x44Logo.set(appxIcon)
+                square150x150Logo.set(appxIcon)
+                wide310x150Logo.set(appxIcon)
             }
         }
         linux {
