@@ -85,12 +85,21 @@ data class HttpMockResponse(
 )
 
 @Serializable
+data class HttpMockMatch(
+    val headers: Map<String, String> = emptyMap(),
+    val query: Map<String, String> = emptyMap(),
+    val body: Map<String, JsonElement> = emptyMap(),
+    val bodyText: String? = null,
+)
+
+@Serializable
 data class HttpMockRoute(
     val id: String? = null,
     val name: String? = null,
     val enabled: Boolean = true,
     val method: String = "GET",
     val path: String = "/",
+    val match: HttpMockMatch? = null,
     val delayMs: Long = 0L,
     val response: HttpMockResponse = HttpMockResponse(),
 )

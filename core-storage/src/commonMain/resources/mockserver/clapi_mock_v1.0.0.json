@@ -195,6 +195,9 @@
           "pattern": "^/.*",
           "description": "Route path starting with '/'. Supports :param, {param}, and trailing '*' wildcard."
         },
+        "match": {
+          "$ref": "#/$defs/HttpMockMatch"
+        },
         "delayMs": {
           "type": "integer",
           "minimum": 0,
@@ -204,6 +207,31 @@
         },
         "response": {
           "$ref": "#/$defs/HttpMockResponse"
+        }
+      }
+    },
+    "HttpMockMatch": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Optional request predicates (headers, query parameters, JSON body fields, or raw body text) that must all match for this route to be selected.",
+      "properties": {
+        "headers": {
+          "type": "object",
+          "additionalProperties": { "type": "string" },
+          "description": "Incoming HTTP request headers matched case-insensitively by name."
+        },
+        "query": {
+          "type": "object",
+          "additionalProperties": { "type": "string" },
+          "description": "Incoming HTTP query parameters matched by exact key and value."
+        },
+        "body": {
+          "type": "object",
+          "description": "Dotted JSON paths or nested objects matched against the incoming JSON request body (e.g. 'text': 'foo' or 'user.role': 'admin')."
+        },
+        "bodyText": {
+          "type": "string",
+          "description": "Exact match against the raw UTF-8 incoming request body string."
         }
       }
     },

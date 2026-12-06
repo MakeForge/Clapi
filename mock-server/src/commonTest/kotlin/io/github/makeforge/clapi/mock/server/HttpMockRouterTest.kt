@@ -1,5 +1,6 @@
 package io.github.makeforge.clapi.mock.server
 
+import io.github.makeforge.clapi.core.model.mockserver.HttpMockMatch
 import io.github.makeforge.clapi.core.model.mockserver.HttpMockResponse
 import io.github.makeforge.clapi.core.model.mockserver.HttpMockRoute
 import io.github.makeforge.clapi.core.model.mockserver.MockCorsConfig
@@ -8,6 +9,10 @@ import io.github.makeforge.clapi.core.model.mockserver.MockServerConfig
 import io.github.makeforge.clapi.core.model.mockserver.MockServerDocument
 import io.github.makeforge.clapi.core.model.mockserver.MockServerInfo
 import io.github.makeforge.clapi.core.model.mockserver.SUPPORTED_MOCK_HTTP_METHODS
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -100,5 +105,169 @@ class HttpMockRouterTest {
         val customOrigin = listOf(MockHeader("Access-Control-Allow-Origin", "https://app.local"))
         val normal = HttpMockRouter.buildCorsHeaders(cors, customOrigin, isPreflight = false)
         assertTrue(normal.none { it.name.equals("Access-Control-Allow-Origin", ignoreCase = true) })
+    }
+
+    @Test
+    fun matchesBodyQueryHeadersAndBodyTextWithSpecificityOverFallbackRegardlessOfOrder() {
+        // Deliberately declare unconstrained fallback FIRST, specific matchers AFTER
+        val doc = MockServerDocument(
+            info = MockServerInfo("Conditional Mock"),
+            routes = listOf(
+                HttpMockRoute(
+                    id = "fallback-404",
+                    method = "POST",
+                    path = "/items",
+                    response = HttpMockResponse(status = 404, body = """{"error":"not found"}"""),
+                ),
+                HttpMockRoute(
+                    id = "body-foo",
+                    method = "POST",
+                    path = "/items",
+                    match = HttpMockMatch(
+                        body = mapOf("text" to JsonPrimitive("foo")),
+                    ),
+                    response = HttpMockResponse(status = 200, body = """{"ok":true}"""),
+                ),
+                HttpMockRoute(
+                    id = "body-foo-and-header",
+                    method = "POST",
+                    path = "/items",
+                    match = HttpMockMatch(
+                        headers = mapOf("x-role" to "admin"),
+                        body = mapOf("text" to JsonPrimitive("foo")),
+                    ),
+                    response = HttpMockResponse(status = 201, body = """{"admin":true}"""),
+                ),
+                HttpMockRoute(
+                    id = "raw-ping",
+                    method = "POST",
+                    path = "/items",
+                    match = HttpMockMatch(bodyText = "ping"),
+                    response = HttpMockResponse(status = 202, body = "pong"),
+                ),
+                HttpMockRoute(
+                    id = "query-match",
+                    method = "GET",
+                    path = "/search",
+                    match = HttpMockMatch(query = mapOf("q" to "clapi")),
+                    response = HttpMockResponse(status = 200, body = """{"hits":1}"""),
+                ),
+                HttpMockRoute(
+                    id = "query-fallback",
+                    method = "GET",
+                    path = "/search",
+                    response = HttpMockResponse(status = 404, body = """{"hits":0}"""),
+                ),
+            ),
+        )
+        val table = HttpMockRouter.compile(doc)
+
+        // body.text == "foo" beats earlier fallback -> 200
+        val fooMatch = table.match("POST", "/items", rawBody = """{"text":"foo","extra":1}""")
+        assertEquals("body-foo", fooMatch?.compiled?.effectiveRouteId)
+        assertEquals(200, fooMatch?.compiled?.route?.response?.status)
+
+        // body.text == "foo" + case-insensitive header X-Role: admin beats body-only -> 201
+        val adminMatch = table.match(
+            method = "POST",
+            rawPath = "/items",
+            headers = mapOf("X-Role" to "admin"),
+            rawBody = """{"text":"foo"}""",
+        )
+        assertEquals("body-foo-and-header", adminMatch?.compiled?.effectiveRouteId)
+        assertEquals(201, adminMatch?.compiled?.route?.response?.status)
+
+        // Other body falls back to 404 route
+        val barMatch = table.match("POST", "/items", rawBody = """{"text":"bar"}""")
+        assertEquals("fallback-404", barMatch?.compiled?.effectiveRouteId)
+        assertEquals(404, barMatch?.compiled?.route?.response?.status)
+
+        // Non-JSON body does not match JSON body rule, matches bodyText or fallback
+        val pingMatch = table.match("POST", "/items", rawBody = "ping")
+        assertEquals("raw-ping", pingMatch?.compiled?.effectiveRouteId)
+        val plainOther = table.match("POST", "/items", rawBody = "not-json")
+        assertEquals("fallback-404", plainOther?.compiled?.effectiveRouteId)
+
+        // Query param predicate
+        assertEquals("query-match", table.match("GET", "/search", queryParams = mapOf("q" to "clapi"))?.compiled?.effectiveRouteId)
+        assertEquals("query-fallback", table.match("GET", "/search", queryParams = mapOf("q" to "other"))?.compiled?.effectiveRouteId)
+    }
+
+    @Test
+    fun matchesDottedNestedJsonPathsArrayIndicesNestedObjectsAndNull() {
+        val doc = MockServerDocument(
+            info = MockServerInfo("Nested JSON Mock"),
+            routes = listOf(
+                HttpMockRoute(
+                    id = "dotted-and-array",
+                    method = "POST",
+                    path = "/orders",
+                    match = HttpMockMatch(
+                        body = mapOf(
+                            "customer.tier" to JsonPrimitive("gold"),
+                            "items.0.sku" to JsonPrimitive("SKU-1"),
+                            "expedited" to JsonPrimitive(true),
+                        ),
+                    ),
+                    response = HttpMockResponse(status = 200),
+                ),
+                HttpMockRoute(
+                    id = "nested-subset",
+                    method = "POST",
+                    path = "/nested",
+                    match = HttpMockMatch(
+                        body = mapOf(
+                            "user" to buildJsonObject {
+                                put("role", "admin")
+                            },
+                        ),
+                    ),
+                    response = HttpMockResponse(status = 200),
+                ),
+                HttpMockRoute(
+                    id = "null-field",
+                    method = "POST",
+                    path = "/nullable",
+                    match = HttpMockMatch(
+                        body = mapOf("deletedAt" to JsonNull),
+                    ),
+                    response = HttpMockResponse(status = 200),
+                ),
+            ),
+        )
+        val table = HttpMockRouter.compile(doc)
+
+        assertEquals(
+            "dotted-and-array",
+            table.match(
+                "POST",
+                "/orders",
+                rawBody = """{"customer":{"tier":"gold","name":"Ada"},"items":[{"sku":"SKU-1"}],"expedited":true}""",
+            )?.compiled?.effectiveRouteId,
+        )
+        assertNull(
+            table.match(
+                "POST",
+                "/orders",
+                rawBody = """{"customer":{"tier":"silver"},"items":[{"sku":"SKU-1"}],"expedited":true}""",
+            )
+        )
+
+        // Nested object subset match ignores sibling fields
+        assertEquals(
+            "nested-subset",
+            table.match(
+                "POST",
+                "/nested",
+                rawBody = """{"user":{"role":"admin","name":"Ada"}}""",
+            )?.compiled?.effectiveRouteId,
+        )
+
+        // Explicit JSON null matches, but non-JSON plain text does not
+        assertEquals(
+            "null-field",
+            table.match("POST", "/nullable", rawBody = """{"deletedAt":null}""")?.compiled?.effectiveRouteId,
+        )
+        assertNull(table.match("POST", "/nullable", rawBody = "plain text"))
     }
 }

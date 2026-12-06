@@ -193,7 +193,13 @@ class KtorHttpMockServerHost(
             if (queryString.isNotBlank()) append('?').append(queryString)
         }
 
-        val match = table.match(method, reqPath)
+        val match = table.match(
+            method = method,
+            rawPath = reqPath,
+            queryParams = queryParams,
+            headers = reqHeaderMap,
+            rawBody = reqBody,
+        )
 
         // Automatic CORS preflight handling when no explicit OPTIONS route matches
         if (match == null && method == "OPTIONS" && table.cors.enabled) {

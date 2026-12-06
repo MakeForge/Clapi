@@ -164,6 +164,7 @@ class MockServerMcpBridge(
                         enabled = p.enabled,
                         method = p.method,
                         path = p.path,
+                        match = p.match,
                         delayMs = p.delayMs,
                         response = HttpMockResponse(
                             status = p.response.status,

@@ -3,6 +3,7 @@ package io.github.makeforge.clapi.mcp.server.backend
 import io.github.makeforge.clapi.core.model.ResponseMetrics
 import io.github.makeforge.clapi.core.model.mockserver.GraphQlMockOperation
 import io.github.makeforge.clapi.core.model.mockserver.GrpcMockMethod
+import io.github.makeforge.clapi.core.model.mockserver.HttpMockMatch
 import io.github.makeforge.clapi.core.model.opencollection.DynamicVariableParameter
 import io.github.makeforge.clapi.core.scripting.AssertionResult
 import kotlinx.serialization.Serializable
@@ -773,6 +774,7 @@ data class PatchMockRoutePayloadDto(
     val enabled: Boolean = true,
     val method: String = "GET",
     val path: String = "/",
+    val match: HttpMockMatch? = null,
     val delayMs: Long = 0L,
     val response: PatchMockRouteResponseDto = PatchMockRouteResponseDto(),
 )

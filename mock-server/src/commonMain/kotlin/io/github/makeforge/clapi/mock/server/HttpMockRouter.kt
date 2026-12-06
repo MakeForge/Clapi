@@ -1,9 +1,16 @@
 package io.github.makeforge.clapi.mock.server
 
+import io.github.makeforge.clapi.core.model.mockserver.HttpMockMatch
 import io.github.makeforge.clapi.core.model.mockserver.HttpMockRoute
 import io.github.makeforge.clapi.core.model.mockserver.MockCorsConfig
 import io.github.makeforge.clapi.core.model.mockserver.MockHeader
 import io.github.makeforge.clapi.core.model.mockserver.MockServerDocument
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -30,6 +37,7 @@ data class CompiledHttpRoute(
     val fullPattern: String,
     val segments: List<RouteSegment>,
     val hasWildcard: Boolean,
+    val predicateScore: Int = HttpMockRouter.computePredicateScore(route.match),
 ) : Comparable<CompiledHttpRoute> {
 
     val effectiveRouteId: String
@@ -51,6 +59,9 @@ data class CompiledHttpRoute(
         // Prefer more specific (longer) segment count
         val lenCmp = other.segments.size.compareTo(segments.size)
         if (lenCmp != 0) return lenCmp
+        // Prefer routes with higher request predicate specificity (body/query/headers)
+        val predCmp = other.predicateScore.compareTo(predicateScore)
+        if (predCmp != 0) return predCmp
         // Preserve declaration order as tie-breaker
         return declarationIndex.compareTo(other.declarationIndex)
     }
@@ -100,15 +111,32 @@ data class CompiledHttpMockTable(
     val activeRouteCount: Int
         get() = compiledRoutes.size
 
-    fun match(method: String, rawPath: String): HttpRouteMatch? {
+    fun match(
+        method: String,
+        rawPath: String,
+        queryParams: Map<String, String> = emptyMap(),
+        headers: Map<String, String> = emptyMap(),
+        rawBody: String = "",
+    ): HttpRouteMatch? {
         val normalizedMethod = method.trim().uppercase()
         val reqSegments = HttpMockRouter.splitPathSegments(rawPath)
+        var jsonParsed = false
+        var parsedJsonBody: JsonElement? = null
+
         for (candidate in compiledRoutes) {
             if (candidate.normalizedMethod != normalizedMethod) continue
-            val params = candidate.match(reqSegments)
-            if (params != null) {
-                return HttpRouteMatch(compiled = candidate, pathParams = params)
+            val params = candidate.match(reqSegments) ?: continue
+            val matchRule = candidate.route.match
+            if (matchRule != null) {
+                if (matchRule.body.isNotEmpty() && !jsonParsed) {
+                    jsonParsed = true
+                    parsedJsonBody = HttpMockRouter.parseJsonBodyOrNull(rawBody)
+                }
+                if (!HttpMockRouter.matchesPredicates(matchRule, queryParams, headers, rawBody, parsedJsonBody)) {
+                    continue
+                }
             }
+            return HttpRouteMatch(compiled = candidate, pathParams = params)
         }
         return null
     }
@@ -117,6 +145,87 @@ data class CompiledHttpMockTable(
 object HttpMockRouter {
 
     private val BRACE_PARAM_REGEX = Regex("^\\{([^{}/]+)\\}$")
+    private val lenientJson = Json { isLenient = true; ignoreUnknownKeys = true }
+
+    internal fun computePredicateScore(match: HttpMockMatch?): Int {
+        if (match == null) return 0
+        var score = 0
+        if (match.bodyText != null) score += 15
+        score += match.body.values.sumOf { countJsonLeafPredicates(it) } * 10
+        score += match.query.size * 7
+        score += match.headers.size * 5
+        return score
+    }
+
+    private fun countJsonLeafPredicates(element: JsonElement): Int = when (element) {
+        is JsonObject -> if (element.isEmpty()) 1 else element.values.sumOf { countJsonLeafPredicates(it) }
+        else -> 1
+    }
+
+    internal fun parseJsonBodyOrNull(rawBody: String): JsonElement? {
+        val trimmed = rawBody.trim()
+        if (trimmed.isEmpty()) return null
+        val parsed = runCatching { lenientJson.parseToJsonElement(trimmed) }.getOrNull() ?: return null
+        return if (parsed is JsonObject || parsed is JsonArray) parsed else null
+    }
+
+    internal fun matchesPredicates(
+        matchRule: HttpMockMatch,
+        queryParams: Map<String, String>,
+        headers: Map<String, String>,
+        rawBody: String,
+        parsedJsonBody: JsonElement?,
+    ): Boolean {
+        if (matchRule.bodyText != null && rawBody != matchRule.bodyText) {
+            return false
+        }
+        for ((queryKey, expectedVal) in matchRule.query) {
+            val actual = queryParams[queryKey]
+            if (actual == null || actual != expectedVal) return false
+        }
+        for ((headerKey, expectedVal) in matchRule.headers) {
+            val actual = headers.entries.firstOrNull { it.key.equals(headerKey, ignoreCase = true) }?.value
+            if (actual == null || actual != expectedVal) return false
+        }
+        if (matchRule.body.isNotEmpty()) {
+            if (parsedJsonBody == null) return false
+            for ((bodyPath, expected) in matchRule.body) {
+                val actual = lookupJsonField(parsedJsonBody, bodyPath)
+                if (!jsonValuesMatch(actual, expected)) return false
+            }
+        }
+        return true
+    }
+
+    private fun lookupJsonField(root: JsonElement, dottedPath: String): JsonElement? {
+        if (root is JsonObject && dottedPath in root) {
+            return root[dottedPath]
+        }
+        val segments = dottedPath.split('.').filter { it.isNotEmpty() }
+        var current: JsonElement? = root
+        for (seg in segments) {
+            current = when (current) {
+                is JsonObject -> current[seg]
+                is JsonArray -> seg.toIntOrNull()?.let { current.getOrNull(it) }
+                else -> null
+            } ?: return null
+        }
+        return current
+    }
+
+    internal fun jsonValuesMatch(actual: JsonElement?, expected: JsonElement): Boolean {
+        if (actual == null) return expected is JsonNull
+        if (actual == expected) return true
+        return when {
+            expected is JsonObject && actual is JsonObject ->
+                expected.entries.all { (k, v) -> jsonValuesMatch(actual[k], v) }
+            expected is JsonArray && actual is JsonArray ->
+                actual.size == expected.size && actual.indices.all { i -> jsonValuesMatch(actual[i], expected[i]) }
+            expected is JsonPrimitive && actual is JsonPrimitive ->
+                actual.content == expected.content
+            else -> false
+        }
+    }
 
     fun compile(document: MockServerDocument): CompiledHttpMockTable {
         val basePath = document.server.basePath.trim().trimEnd('/')

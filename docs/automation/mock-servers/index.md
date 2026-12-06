@@ -19,7 +19,7 @@ Clapi includes built-in **Local Mock Servers** for **HTTP**, **GraphQL**, and **
 
 | Protocol | YAML Discriminator | Highlights | Guide |
 | :--- | :--- | :--- | :--- |
-| **HTTP / REST** | `protocol: http` | `:param`/`{param}`/`*` specificity routing, CORS, custom headers, delays | [HTTP Mock Server](/automation/mock-servers/http) |
+| **HTTP / REST** | `protocol: http` | `:param`/`{param}`/`*` specificity routing, conditional `match` predicates (`body`, `bodyText`, `query`, `headers`), CORS, custom headers, delays | [HTTP Mock Server](/automation/mock-servers/http) |
 | **GraphQL** | `protocol: graphql` | `POST`/`GET`/batch, operation & root-field matching, variable/header predicates, `errors`, automatic SDL introspection | [GraphQL Mock Server](/automation/mock-servers/graphql) |
 | **gRPC** | `protocol: grpc` | Disk/Git-relative `.proto` or `inlineProtos`, JSON ↔ Protobuf binary encoding, all 17 status codes, metadata & trailers, live Server Reflection (`v1`/`v1alpha`) | [gRPC Mock Server](/automation/mock-servers/grpc) |
 
@@ -96,7 +96,7 @@ The right-hand **Live Traffic** panel streams every incoming request in real tim
 
 ## Next Steps
 
-- [HTTP Mock Server](/automation/mock-servers/http) — Path specificity (`:param`/`{param}`/`*`), `basePath`, CORS, delays, and custom headers.
+- [HTTP Mock Server](/automation/mock-servers/http) — Path specificity (`:param`/`{param}`/`*`), conditional `match` predicates (`body`, `bodyText`, `query`, `headers`), `basePath`, CORS, delays, and custom headers.
 - [GraphQL Mock Server](/automation/mock-servers/graphql) — Operation matching, variable/header predicates, error envelopes, and automatic SDL introspection.
 - [gRPC Mock Server](/automation/mock-servers/grpc) — `.proto` / `inlineProtos` compilation, JSON ↔ Protobuf encoding, status codes, trailers, and live Server Reflection.
 - [YAML Schema Reference](/automation/mock-servers/yaml-reference) — Every field across `http`, `graphql`, and `grpc`, specificity rules, CORS, and delays.

@@ -8,6 +8,7 @@ import com.charleskorn.kaml.YamlNode
 import com.charleskorn.kaml.YamlNull
 import com.charleskorn.kaml.YamlScalar
 import io.github.makeforge.clapi.core.model.mockserver.CLAPI_MOCK_SCHEMA_VERSION
+import io.github.makeforge.clapi.core.model.mockserver.HttpMockMatch
 import io.github.makeforge.clapi.core.model.mockserver.MockProtocol
 import io.github.makeforge.clapi.core.model.mockserver.MockServerDocument
 import io.github.makeforge.clapi.core.model.mockserver.MockValidationIssue
@@ -381,7 +382,7 @@ grpc:
         lineIndex: Map<String, Int> = emptyMap(),
     ): List<MockValidationIssue> {
         val issues = mutableListOf<MockValidationIssue>()
-        val seenTargets = mutableMapOf<Pair<String, String>, Int>()
+        val seenTargets = mutableMapOf<Triple<String, String, String>, Int>()
 
         doc.routes.forEachIndexed { idx, route ->
             val routePathKey = "$.routes[$idx].path"
@@ -405,7 +406,8 @@ grpc:
             if (route.enabled) {
                 val normalizedMethod = route.method.trim().uppercase()
                 val normalizedPath = normalizePathForDuplicateCheck(path)
-                val target = normalizedMethod to normalizedPath
+                val matchSignature = normalizeMatchForDuplicateCheck(route.match)
+                val target = Triple(normalizedMethod, normalizedPath, matchSignature)
                 val firstIdx = seenTargets[target]
                 if (firstIdx != null) {
                     issues.add(
@@ -555,6 +557,22 @@ grpc:
         val trimmed = path.trim()
         if (trimmed == "/") return "/"
         return trimmed.trimEnd('/').replace(Regex("\\{([^/}]+)\\}"), ":$1")
+    }
+
+    private fun normalizeMatchForDuplicateCheck(match: HttpMockMatch?): String {
+        if (match == null) return ""
+        val headers = match.headers.entries
+            .map { it.key.trim().lowercase() to it.value }
+            .sortedBy { it.first }
+        val query = match.query.entries
+            .map { it.key to it.value }
+            .sortedBy { it.first }
+        val body = match.body.entries
+            .map { it.key to it.value.toString() }
+            .sortedBy { it.first }
+        val bodyText = match.bodyText
+        if (headers.isEmpty() && query.isEmpty() && body.isEmpty() && bodyText == null) return ""
+        return "h=$headers|q=$query|b=$body|t=$bodyText"
     }
 
     private fun sanitizeForPortableExport(document: MockServerDocument): MockServerDocument =

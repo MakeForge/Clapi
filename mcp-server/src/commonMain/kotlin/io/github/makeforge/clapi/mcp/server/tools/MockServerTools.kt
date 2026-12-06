@@ -4,6 +4,7 @@ import io.github.makeforge.clapi.core.model.McpTool
 import io.github.makeforge.clapi.core.model.McpToolResult
 import io.github.makeforge.clapi.core.model.mockserver.GraphQlMockOperation
 import io.github.makeforge.clapi.core.model.mockserver.GrpcMockMethod
+import io.github.makeforge.clapi.core.model.mockserver.HttpMockMatch
 import io.github.makeforge.clapi.mcp.server.McpToolProvider
 import io.github.makeforge.clapi.mcp.server.backend.ClearMockTrafficResultDto
 import io.github.makeforge.clapi.mcp.server.backend.ControlMockServerInput
@@ -166,7 +167,7 @@ object MockServerTools : McpToolProvider {
                     })
                     put("route", buildJsonObject {
                         put("type", "object")
-                        put("description", "HTTP route definition object for protocol='http' when action='upsert'.")
+                        put("description", "HTTP route definition object (method, path, match, delayMs, response) for protocol='http' when action='upsert'.")
                     })
                     put("graphqlOperation", buildJsonObject {
                         put("type", "object")
@@ -432,12 +433,16 @@ object MockServerTools : McpToolProvider {
             headers = headers,
             body = respObj?.get("body")?.jsonPrimitive?.contentOrNull.orEmpty(),
         )
+        val matchObj = (obj["match"] as? JsonObject)?.let {
+            json.decodeFromJsonElement(HttpMockMatch.serializer(), it)
+        }
         return PatchMockRoutePayloadDto(
             id = obj["id"]?.jsonPrimitive?.contentOrNull,
             name = obj["name"]?.jsonPrimitive?.contentOrNull,
             enabled = obj["enabled"]?.jsonPrimitive?.booleanOrNull ?: true,
             method = obj["method"]?.jsonPrimitive?.contentOrNull ?: "GET",
             path = obj["path"]?.jsonPrimitive?.contentOrNull ?: "/",
+            match = matchObj,
             delayMs = obj["delayMs"]?.jsonPrimitive?.longOrNull ?: 0L,
             response = response,
         )

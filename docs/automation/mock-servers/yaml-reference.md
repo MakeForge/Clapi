@@ -91,8 +91,18 @@ Each item in `routes` defines one HTTP endpoint:
 | `enabled` | `boolean` | No | `true` | Set to `false` to temporarily disable a route without deleting it. |
 | `method` | enum | Yes | — | One of `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`, `QUERY`. |
 | `path` | `string` (`^/.*`) | Yes | — | Path pattern starting with `/`. Supports `:param`, `{param}`, and trailing `*` wildcards. |
+| `match` | `HttpMockMatch` | No | — | Optional request predicates (`headers`, `query`, `body`, `bodyText`) that must all match for this route to be selected. |
 | `delayMs` | `integer` (`0..300000`) | No | `0` | Optional artificial latency in milliseconds to simulate slow networks or timeouts. |
 | `response` | `HttpMockResponse` | Yes | — | HTTP status, headers, MIME type, and body template. |
+
+### `match`
+
+| Field | Type | Description |
+| :--- | :--- | :--- |
+| `headers` | `Record<string, string>` | Incoming HTTP headers matched case-insensitively by name and exactly by value. |
+| `query` | `Record<string, string>` | Incoming query string parameters matched by exact key and value. |
+| `body` | `Record<string, any>` | Dotted JSON paths (e.g., `text`, `user.role`, `items.0.sku`) or nested YAML objects (subset-matched) evaluated against the incoming JSON request body. |
+| `bodyText` | `string` | Exact match against the raw UTF-8 incoming request body string. |
 
 ### `response`
 
@@ -111,7 +121,8 @@ When an incoming HTTP request arrives, Clapi selects the matching enabled route 
 1. **Exact static segments** (highest priority, e.g., `/users/me`)
 2. **Named path parameters** (`:id` or `{id}`, e.g., `/users/:id` or `/users/{id}`)
 3. **Trailing wildcard** (`*`, e.g., `/files/*` matching `/files/a/b/c.png`)
-4. **Declaration order** (tie-breaker when two routes have identical specificity)
+4. **Request match predicates (`match`)** — routes with more specific `match.bodyText`, `match.body`, `match.query`, and `match.headers` conditions take precedence over less specific or unconstrained fallback routes on the same path
+5. **Declaration order** (tie-breaker when two routes have identical path and predicate specificity)
 
 Trailing slashes on incoming paths are normalized automatically (except root `/`). When no enabled route matches, the server returns `404 Not Found` with a structured JSON diagnostic payload listing the unmatched method and path.
 

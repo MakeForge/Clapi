@@ -1,6 +1,6 @@
 ---
 title: HTTP Mock Server
-description: Run local, zero-restart hot-reloading HTTP/REST mock servers in Clapi with deterministic path specificity, CORS, custom headers, artificial delays, and dynamic templates.
+description: Run local, zero-restart hot-reloading HTTP/REST mock servers in Clapi with deterministic path specificity, conditional request matching, CORS, custom headers, artificial delays, and dynamic templates.
 ---
 
 # HTTP Mock Server
@@ -63,14 +63,79 @@ routes:
 
 ## Path Matching & Route Specificity
 
-Every route declares an HTTP `method` (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`, or `QUERY`) and a `path` pattern starting with `/`. When an incoming request arrives, Clapi selects the matching enabled route deterministically using this precedence hierarchy:
+Every route declares an HTTP `method` (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`, or `QUERY`), a `path` pattern starting with `/`, and an optional `match` block for conditional responses. When an incoming request arrives, Clapi selects the matching enabled route deterministically using this precedence hierarchy:
 
 1. **Exact static segments** (highest priority, e.g., `/users/me`)
 2. **Named path parameters** (`:param` or `{param}`, e.g., `/users/:id` or `/users/{userId}/orders/:orderId`)
 3. **Trailing wildcard** (`*`, e.g., `/assets/*` matching `/assets/images/logo.svg`)
-4. **Declaration order** (tie-breaker when two routes share identical specificity)
+4. **Request match predicates (`match`)** — routes with more specific `match.bodyText`, `match.body`, `match.query`, and `match.headers` conditions win over less specific or unconstrained fallback routes on the same path
+5. **Declaration order** (tie-breaker when two routes share identical path and predicate specificity)
 
-Trailing slashes on incoming paths are normalized automatically (except `/`). Requests that do not match any enabled route receive a `404 Not Found` JSON diagnostic response and are flagged **`Unmatched`** in **Live Traffic**.
+Trailing slashes on incoming paths are normalized automatically (except `/`). If a higher-priority route's `match` predicates fail, Clapi continues evaluating lower-priority routes (such as an unconstrained fallback route). Requests that do not match any enabled route receive a `404 Not Found` JSON diagnostic response and are flagged **`Unmatched`** in **Live Traffic**.
+
+## Conditional Responses (`match` Predicates)
+
+Define multiple routes for the same `method` and `path` with optional `match` predicates to return different status codes, headers, or payloads depending on the incoming request:
+
+- **`match.body`**: Match fields inside a JSON request body using flat keys (`text: "foo"`), dotted paths (`user.role: "admin"`, `items.0.sku: "ABC"`), or nested YAML objects (subset matching).
+- **`match.bodyText`**: Exact string match against the raw UTF-8 request body (useful for `text/plain`, XML, or form payloads).
+- **`match.query`**: Exact key/value match on incoming query string parameters.
+- **`match.headers`**: Exact value match on incoming HTTP headers (header names are matched case-insensitively).
+
+All predicates declared in a `match` block are combined with logical **AND**. Routes with more predicates take precedence over unconstrained fallback routes regardless of declaration order.
+
+### Conditional Status Codes Example
+
+```yaml
+clapiMock: "1.0.0"
+protocol: http
+info:
+  name: "Conditional HTTP Mock"
+  description: "Returns different HTTP status codes based on JSON body, query, and header predicates"
+server:
+  host: "127.0.0.1"
+  port: 0
+routes:
+  # Returns 200 when JSON body has { "text": "foo" }
+  - id: check-foo
+    method: POST
+    path: /check
+    match:
+      body:
+        text: "foo"
+    response:
+      status: 200
+      body: '{"matched": true, "text": "{{req.body.text}}"}'
+
+  # Fallback for all other POST /check payloads -> 404
+  - id: check-not-found
+    method: POST
+    path: /check
+    response:
+      status: 404
+      body: '{"matched": false, "error": "Expected text to equal foo"}'
+
+  # Header + query predicate for privileged reads -> 200
+  - id: reports-admin
+    method: GET
+    path: /reports
+    match:
+      headers:
+        x-role: admin
+      query:
+        scope: full
+    response:
+      status: 200
+      body: '{"scope": "full", "records": 42}'
+
+  # Fallback for unauthorized GET /reports -> 403
+  - id: reports-forbidden
+    method: GET
+    path: /reports
+    response:
+      status: 403
+      body: '{"error": "Admin role and full scope required"}'
+```
 
 ## Base Path, CORS, Delays & Custom Headers
 

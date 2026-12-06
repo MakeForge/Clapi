@@ -212,6 +212,75 @@ class MockServerMcpToolsTest {
             assertEquals(200, fixedResp.statusCode())
             assertEquals("""{"order":"patched"}""", fixedResp.body())
 
+            // 7b. Patch two HTTP routes on the same POST /check path with distinct IDs and match.body predicates
+            val patchFallbackRes = extractToolJson(
+                callTool(
+                    server,
+                    "clapi_patch_mock_route",
+                    buildJsonObject {
+                        put("mockId", mockId)
+                        put("action", "upsert")
+                        put("route", buildJsonObject {
+                            put("id", "check-fallback")
+                            put("method", "POST")
+                            put("path", "/check")
+                            put("response", buildJsonObject {
+                                put("status", 404)
+                                put("body", """{"ok":false}""")
+                            })
+                        })
+                    },
+                )
+            )
+            assertTrue(patchFallbackRes["valid"]!!.jsonPrimitive.boolean)
+
+            val patchMatchRes = extractToolJson(
+                callTool(
+                    server,
+                    "clapi_patch_mock_route",
+                    buildJsonObject {
+                        put("mockId", mockId)
+                        put("action", "upsert")
+                        put("route", buildJsonObject {
+                            put("id", "check-foo")
+                            put("method", "POST")
+                            put("path", "/check")
+                            put("match", buildJsonObject {
+                                put("body", buildJsonObject {
+                                    put("text", "foo")
+                                })
+                            })
+                            put("response", buildJsonObject {
+                                put("status", 200)
+                                put("body", """{"ok":true}""")
+                            })
+                        })
+                    },
+                )
+            )
+            assertTrue(patchMatchRes["valid"]!!.jsonPrimitive.boolean)
+            assertTrue(patchMatchRes["hotReloaded"]!!.jsonPrimitive.boolean)
+
+            val checkFooResp = http.send(
+                HttpRequest.newBuilder(URI.create("$endpointUrl/check"))
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString("""{"text":"foo"}"""))
+                    .build(),
+                HttpResponse.BodyHandlers.ofString(),
+            )
+            assertEquals(200, checkFooResp.statusCode())
+            assertEquals("""{"ok":true}""", checkFooResp.body())
+
+            val checkBarResp = http.send(
+                HttpRequest.newBuilder(URI.create("$endpointUrl/check"))
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString("""{"text":"bar"}"""))
+                    .build(),
+                HttpResponse.BodyHandlers.ofString(),
+            )
+            assertEquals(404, checkBarResp.statusCode())
+            assertEquals("""{"ok":false}""", checkBarResp.body())
+
             // 8. Prompts mock_unmatched_traffic works
             val promptReq = buildJsonObject {
                 put("jsonrpc", "2.0")

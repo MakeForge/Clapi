@@ -790,8 +790,7 @@ class MockServerManager(
         path: String?,
     ): Int {
         if (!routeId.isNullOrBlank()) {
-            val byId = routes.indexOfFirst { it.id == routeId }
-            if (byId >= 0) return byId
+            return routes.indexOfFirst { it.id == routeId }
         }
         if (!method.isNullOrBlank() && !path.isNullOrBlank()) {
             return routes.indexOfFirst {

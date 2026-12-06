@@ -6,8 +6,12 @@ import io.ktor.client.engine.cio.CIO
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.options
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.contentType
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -145,6 +149,88 @@ class KtorHttpMockServerHostTest {
             // Traffic buffer must stay bounded at DEFAULT_MAX_TRAFFIC_ENTRIES (200)
             val entries = manager.getTrafficSnapshot(created.id)
             assertEquals(DEFAULT_MAX_TRAFFIC_ENTRIES, entries.size)
+        } finally {
+            manager.stopAll()
+            client.close()
+        }
+    }
+
+    @Test
+    fun servesDynamicStatusCodesBasedOnBodyQueryAndHeaderMatchPredicates() = runTest {
+        val manager = MockServerManager()
+        val client = HttpClient(CIO)
+        try {
+            val yaml = """
+                clapiMock: "1.0.0"
+                protocol: http
+                info:
+                  name: "Conditional Status Mock"
+                routes:
+                  - id: fallback-404
+                    method: POST
+                    path: /check
+                    response:
+                      status: 404
+                      body: '{"found":false,"received":"{{req.body.text | default: ''none''}}"}'
+                  - id: match-foo-200
+                    method: POST
+                    path: /check
+                    match:
+                      body:
+                        text: "foo"
+                    response:
+                      status: 200
+                      body: '{"found":true,"text":"{{req.body.text}}"}'
+                  - id: match-admin-header
+                    method: GET
+                    path: /secret
+                    match:
+                      headers:
+                        x-api-role: admin
+                      query:
+                        scope: full
+                    response:
+                      status: 200
+                      body: '{"access":"granted"}'
+                  - id: secret-denied
+                    method: GET
+                    path: /secret
+                    response:
+                      status: 403
+                      body: '{"access":"denied"}'
+            """.trimIndent()
+            val created = manager.createFromYaml(yaml).record
+            val state = manager.start(created.id)
+            val baseUrl = assertNotNull(state.endpointUrl)
+
+            // Body text == "foo" -> 200
+            val fooRes = client.post("$baseUrl/check") {
+                contentType(ContentType.Application.Json)
+                setBody("""{"text":"foo"}""")
+            }
+            assertEquals(HttpStatusCode.OK, fooRes.status)
+            assertEquals("""{"found":true,"text":"foo"}""", fooRes.bodyAsText())
+
+            // Any other body -> 404 from fallback route
+            val barRes = client.post("$baseUrl/check") {
+                contentType(ContentType.Application.Json)
+                setBody("""{"text":"bar"}""")
+            }
+            assertEquals(HttpStatusCode.NotFound, barRes.status)
+            assertEquals("""{"found":false,"received":"bar"}""", barRes.bodyAsText())
+
+            // Header + query match -> 200, missing header/query -> 403
+            val adminRes = client.get("$baseUrl/secret?scope=full") {
+                header("X-Api-Role", "admin")
+            }
+            assertEquals(HttpStatusCode.OK, adminRes.status)
+            assertEquals("""{"access":"granted"}""", adminRes.bodyAsText())
+
+            val deniedRes = client.get("$baseUrl/secret?scope=basic") {
+                header("X-Api-Role", "admin")
+            }
+            assertEquals(HttpStatusCode.Forbidden, deniedRes.status)
+            assertEquals("""{"access":"denied"}""", deniedRes.bodyAsText())
         } finally {
             manager.stopAll()
             client.close()

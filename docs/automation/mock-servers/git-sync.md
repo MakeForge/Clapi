@@ -10,13 +10,20 @@ description: Persist mock servers standalone without altering OpenCollection fil
   <span class="badge badge-protocol">OpenCollection Safe</span>
 </p>
 
-## Dedicated Standalone Storage
+## Dedicated Standalone Storage (Local JSON vs. Git YAML)
 
-Clapi keeps mock server definitions (HTTP, GraphQL, and gRPC) completely separate from OpenCollection v1.0.0 documents:
+Clapi separates **local desktop persistence** (JSON files under `~/.clapi/storage/`) from **portable Git-synced definitions** (YAML files inside your Git repository), and keeps mock servers completely separate from OpenCollection v1.0.0 files:
 
-- **Workspace Collections**: Stored in `workspace.json` (100% OpenCollection v1.0.0 schema compliant—never polluted with mock server metadata).
-- **Local Mock Servers**: Stored in a dedicated sibling file, `mock-servers.json`, in your Clapi workspace directory (`~/.clapi/mock-servers.json` by default).
-- **Machine-Local State**: Sidebar expansion (`mockServersExpanded`), local port/environment overrides, and in-memory traffic buffers stay strictly local (`private-state.json` / RAM) and are **never** written to Git.
+| Layer | Location | File(s) | Format & Purpose |
+| :--- | :--- | :--- | :--- |
+| **Local Collections** | `~/.clapi/storage/` | `workspace.json` | Local OpenCollection v1.0.0 workspace—never polluted with mock server metadata. |
+| **Local Mock Servers** | `~/.clapi/storage/` | `mock-servers.json` | Standalone local store holding each mock server's storage binding and `clapiMock: "1.0.0"` YAML definition. |
+| **Machine-Local State** | `~/.clapi/storage/` | `private-state.json` | Local-only UI state (`mockServersExpanded`), per-machine port/environment overrides, and history—**never** written to Git. Live traffic stays in RAM only. |
+| **Git-Synced Collections** | `<git-repo>/<sanitizedCollectionName>/` | `collection.opencollection.yaml` | Portable OpenCollection v1.0.0 YAML file committed to Git. |
+| **Git-Synced Mock Servers** | `<git-repo>/<sanitizedMockName>/` | `mock.clapi.yaml` | Portable `clapiMock: "1.0.0"` YAML file committed to Git (alongside optional relative `.proto` / `.graphql` schema files). |
+
+> [!NOTE]
+> Local workspace files (`workspace.json`, `mock-servers.json`, `private-state.json`) are stored as **JSON** in `~/.clapi/storage/` for fast app persistence. When you enable Git Sync, Clapi exports clean, diff-friendly **YAML** (`mock.clapi.yaml` and `collection.opencollection.yaml`) into your Git repository (cloned locally under `~/.clapi/storage/<repoId>/`).
 
 ## Git Repository Layout
 

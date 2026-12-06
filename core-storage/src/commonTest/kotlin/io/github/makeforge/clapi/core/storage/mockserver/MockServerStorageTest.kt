@@ -232,4 +232,106 @@ class MockServerStorageTest {
         assertFalse(mismatch.isValid)
         assertTrue(mismatch.issues.any { it.keyword == "protocolMismatch" })
     }
+
+    @Test
+    fun httpRouteMatchPredicatesValidateRoundTripAndAvoidFalseDuplicateWarnings() {
+        val yaml = """
+            clapiMock: "1.0.0"
+            protocol: http
+            info:
+              name: "Conditional HTTP Mock"
+            routes:
+              - id: match-foo
+                method: POST
+                path: /echo
+                match:
+                  headers:
+                    x-env: prod
+                  query:
+                    mode: strict
+                  body:
+                    text: "foo"
+                    nested.count: 3
+                response:
+                  status: 200
+                  body: '{"matched":true}'
+              - id: match-plain
+                method: POST
+                path: /echo
+                match:
+                  bodyText: "ping"
+                response:
+                  status: 200
+                  mimeType: text/plain
+                  body: "pong"
+              - id: fallback-404
+                method: POST
+                path: /echo
+                response:
+                  status: 404
+                  body: '{"error":"not found"}'
+        """.trimIndent()
+
+        val parsed = MockServerSerializer.parseAndValidate(yaml)
+        assertTrue(parsed.isValid, "Expected HTTP match YAML to be valid, got: ${parsed.issues}")
+        assertTrue(
+            parsed.issues.none { it.keyword == "duplicateRoute" },
+            "Routes with distinct match predicates should not emit duplicateRoute warnings: ${parsed.issues}",
+        )
+        val doc = assertNotNull(parsed.document)
+        assertEquals(3, doc.routes.size)
+        assertEquals("prod", doc.routes[0].match?.headers?.get("x-env"))
+        assertEquals("strict", doc.routes[0].match?.query?.get("mode"))
+        assertEquals("foo", doc.routes[0].match?.body?.get("text")?.toString()?.trim('"'))
+        assertEquals("ping", doc.routes[1].match?.bodyText)
+        assertNull(doc.routes[2].match)
+
+        val roundTripped = MockServerSerializer.parseAndValidate(MockServerSerializer.serializeYaml(doc))
+        assertTrue(roundTripped.isValid, "Round-tripped HTTP match YAML should remain valid: ${roundTripped.issues}")
+        assertEquals(doc, roundTripped.document)
+
+        // Identical match predicates on the same method+path should still warn
+        val duplicateMatchYaml = """
+            clapiMock: "1.0.0"
+            info:
+              name: "Duplicate Match"
+            routes:
+              - id: a
+                method: POST
+                path: /echo
+                match:
+                  body:
+                    text: "foo"
+                response:
+                  status: 200
+              - id: b
+                method: POST
+                path: /echo
+                match:
+                  body:
+                    text: "foo"
+                response:
+                  status: 201
+        """.trimIndent()
+        val dupMatch = MockServerSerializer.parseAndValidate(duplicateMatchYaml)
+        assertTrue(dupMatch.isValid)
+        assertTrue(dupMatch.issues.any { it.keyword == "duplicateRoute" && it.severity == MockValidationSeverity.WARNING })
+
+        // Unknown field inside match should fail schema validation
+        val invalidMatchYaml = """
+            clapiMock: "1.0.0"
+            info:
+              name: "Invalid Match"
+            routes:
+              - method: POST
+                path: /echo
+                match:
+                  unknownMatcher: "x"
+                response:
+                  status: 200
+        """.trimIndent()
+        val invalidMatch = MockServerSerializer.parseAndValidate(invalidMatchYaml)
+        assertFalse(invalidMatch.isValid)
+        assertTrue(invalidMatch.issues.any { it.keyword == "additionalProperties" || it.message.contains("unknownMatcher") })
+    }
 }
