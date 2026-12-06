@@ -58,6 +58,9 @@ class KtorMcpServerHost(
     val endpointUrl: String
         get() = "http://$host:$actualPort/mcp"
 
+    val legacySseUrl: String
+        get() = "http://$host:$actualPort/mcp/sse"
+
     @Synchronized
     fun start() {
         if (engine != null) return

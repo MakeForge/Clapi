@@ -1,5 +1,7 @@
 package io.github.makeforge.clapi.mcp.server.transport
 
+import io.github.makeforge.clapi.core.logging.AppLogging
+import io.github.makeforge.clapi.core.model.ClapiVersion
 import io.github.makeforge.clapi.mcp.server.ClapiMcpServer
 import io.github.makeforge.clapi.mcp.server.backend.HeadlessWorkspaceBackend
 import kotlinx.coroutines.runBlocking
@@ -21,6 +23,24 @@ import java.nio.charset.StandardCharsets
  * and never corrupt newline-delimited JSON-RPC framing on `stdout`.
  */
 object StdioMcpServerRunner {
+
+    private val logger = AppLogging.logger("ClapiMcpServer")
+
+    fun formatStdioReadyMessage(
+        storageDir: String,
+        pid: Long = ProcessHandle.current().pid(),
+    ): String =
+        "Clapi MCP server (headless stdio) is ready and listening on stdio " +
+            "(JSON-RPC 2.0 over stdin/stdout, storage: $storageDir, pid: $pid)"
+
+    fun formatHttpReadyMessage(
+        endpointUrl: String,
+        legacySseUrl: String,
+        storageDir: String,
+        pid: Long = ProcessHandle.current().pid(),
+    ): String =
+        "Clapi MCP server (headless HTTP) is ready and reachable at $endpointUrl " +
+            "(legacy SSE: $legacySseUrl, storage: $storageDir, pid: $pid)"
 
     /**
      * Parses CLI arguments for `--dir <path>` or `--dir=<path>`, falling back to
@@ -46,7 +66,7 @@ object StdioMcpServerRunner {
      * Entry point for `clapi --mcp`. Redirects `System.out` to `System.err` before initializing
      * any workspace or storage components.
      */
-    fun runFromCli(args: Array<String>, appVersion: String = "1.19.0") {
+    fun runFromCli(args: Array<String>, appVersion: String = ClapiVersion.APP_VERSION) {
         val protocolOut: PrintStream = System.out
         val protocolIn: InputStream = System.`in`
         System.setOut(System.err)
@@ -56,6 +76,8 @@ object StdioMcpServerRunner {
 
         val backend = HeadlessWorkspaceBackend(baseDirectory = storageDir)
         val server = ClapiMcpServer(backend = backend, serverVersion = appVersion)
+
+        logger.info { formatStdioReadyMessage(storageDir = storageDir) }
 
         runBlocking {
             runStreamLoop(

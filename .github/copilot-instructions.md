@@ -39,5 +39,6 @@ You can utilize connected IntelliJ MCP to e.g. easily search through external li
 
 ## Changelog & Versioning
 After implementing any feature, bug fix, or notable CI/test/build fix, update `CHANGELOG.md` (and `gradle.properties` `appVersion` if starting a new SemVer version) following the **Changelog & Versioning Policy** in [AGENTS.md](../AGENTS.md):
-- Format: `## [X.Y.Z] - TBD` (unreleased) or `## [X.Y.Z] - YYYY-MM-DD` (released), with `### New Features` and `### Fixes` subsections and clickable GitHub issue links where applicable.
+- Format: `## [X.Y.Z] - TBD` (unreleased) or `## [X.Y.Z] - YYYY-MM-DD` (released), with `### New Features` and `### Fixes` subsections.
+- Entry style: **one short, plain-language sentence per bullet (≤ 25 words)** focused on the user-facing outcome, plus a clickable GitHub issue link when one exists; omit internal class names and implementation details.
 - If the topmost version in `CHANGELOG.md` is already released (dated or has a `vX.Y.Z` Git tag), create a new SemVer-bumped `## [X.Y.Z] - TBD` section and update `appVersion` in `gradle.properties` to match.

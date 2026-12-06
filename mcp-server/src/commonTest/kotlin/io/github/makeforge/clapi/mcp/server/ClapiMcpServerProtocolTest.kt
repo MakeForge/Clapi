@@ -1,6 +1,8 @@
 package io.github.makeforge.clapi.mcp.server
 
+import io.github.makeforge.clapi.core.model.ClapiVersion
 import io.github.makeforge.clapi.core.model.McpGetPromptResult
+import io.github.makeforge.clapi.core.model.McpInitializeParams
 import io.github.makeforge.clapi.core.model.McpInitializeResult
 import io.github.makeforge.clapi.core.model.McpListPromptsResult
 import io.github.makeforge.clapi.core.model.McpListResourceTemplatesResult
@@ -343,11 +345,48 @@ class ClapiMcpServerProtocolTest {
             try {
                 rebindHost.start()
                 assertEquals(boundPort, rebindHost.actualPort)
+                assertEquals("http://127.0.0.1:$boundPort/mcp", rebindHost.endpointUrl)
+                assertEquals("http://127.0.0.1:$boundPort/mcp/sse", rebindHost.legacySseUrl)
             } finally {
                 rebindHost.stop()
             }
         } finally {
             host.stop()
         }
+    }
+
+    @Test
+    fun `Headless MCP readiness log messages include transport address storage and pid`() {
+        val httpMsg = StdioMcpServerRunner.formatHttpReadyMessage(
+            endpointUrl = "http://127.0.0.1:3333/mcp",
+            legacySseUrl = "http://127.0.0.1:3333/mcp/sse",
+            storageDir = "/tmp/clapi-workspace",
+            pid = 4242L,
+        )
+        assertTrue(httpMsg.contains("ready"))
+        assertTrue(httpMsg.contains("http://127.0.0.1:3333/mcp"))
+        assertTrue(httpMsg.contains("http://127.0.0.1:3333/mcp/sse"))
+        assertTrue(httpMsg.contains("/tmp/clapi-workspace"))
+        assertTrue(httpMsg.contains("4242"))
+
+        val stdioMsg = StdioMcpServerRunner.formatStdioReadyMessage(
+            storageDir = "/tmp/clapi-workspace",
+            pid = 4242L,
+        )
+        assertTrue(stdioMsg.contains("ready"))
+        assertTrue(stdioMsg.contains("stdio"))
+        assertTrue(stdioMsg.contains("/tmp/clapi-workspace"))
+        assertTrue(stdioMsg.contains("4242"))
+    }
+
+    @Test
+    fun `MCP server and client default versions track build appVersion`() = runTest {
+        val server = ClapiMcpServer(backend = HeadlessWorkspaceBackend())
+        val resp = server.handleJsonRpc("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}""")
+        assertNotNull(resp)
+        val serverVersion = resp["result"]!!.jsonObject["serverInfo"]!!.jsonObject["version"]!!.jsonPrimitive.content
+        assertEquals(ClapiVersion.APP_VERSION, serverVersion)
+        assertEquals(ClapiVersion.APP_VERSION, McpInitializeParams().clientInfo.version)
+        assertTrue(ClapiVersion.APP_VERSION != "1.19.0", "Expected build appVersion, not stale 1.19.0")
     }
 }

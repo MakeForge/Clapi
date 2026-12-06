@@ -1,5 +1,6 @@
 package io.github.makeforge.clapi.mcp.server
 
+import io.github.makeforge.clapi.core.model.ClapiVersion
 import io.github.makeforge.clapi.core.model.JsonRpcEnvelope
 import io.github.makeforge.clapi.core.model.JsonRpcError
 import io.github.makeforge.clapi.core.model.JsonRpcErrorCodes
@@ -80,7 +81,7 @@ interface McpPromptProvider {
 class ClapiMcpServer(
     val backend: McpWorkspaceBackend,
     val serverName: String = "clapi-mcp-server",
-    val serverVersion: String = "1.19.0",
+    val serverVersion: String = ClapiVersion.APP_VERSION,
     private val extraToolProviders: List<McpToolProvider> = emptyList(),
     private val promptProvider: McpPromptProvider = McpPromptRegistry,
 ) {

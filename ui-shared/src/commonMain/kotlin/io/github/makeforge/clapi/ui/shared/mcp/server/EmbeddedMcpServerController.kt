@@ -34,6 +34,9 @@ class EmbeddedMcpServerController(
     val endpointUrl: String
         get() = "http://127.0.0.1:$activePort/mcp"
 
+    val legacySseUrl: String
+        get() = "http://127.0.0.1:$activePort/mcp/sse"
+
     @Synchronized
     fun start(
         port: Int = appState.settings.mcpServerPort,

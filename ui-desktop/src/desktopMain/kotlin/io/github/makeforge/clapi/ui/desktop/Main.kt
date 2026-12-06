@@ -38,6 +38,7 @@ import dev.nucleusframework.window.material.MaterialDecoratedWindow
 import dev.nucleusframework.window.material.MaterialTitleBar
 import dev.nucleusframework.window.tao.LocalWindowExceptionHandlerFactory
 import dev.nucleusframework.window.tao.WindowExceptionHandlerFactory
+import io.github.makeforge.clapi.core.logging.AppLogging
 import io.github.makeforge.clapi.core.storage.opencollection.DefaultCanonicalCollectionRepository
 import io.github.makeforge.clapi.mcp.server.transport.StdioMcpServerRunner
 import io.github.makeforge.clapi.ui.desktop.aot.AotTrainingRunner
@@ -120,11 +121,18 @@ private fun parseMcpPortArg(args: Array<String>): Int {
 @OptIn(ExperimentalComposeUiApi::class)
 fun main(args: Array<String>) {
     GlobalCrashHandler.captureLaunchArgs(args)
-    initLinuxX11Threads()
+    val isHeadlessMcp = "--mcp" in args || "--mcp-http-headless" in args
+    if (!isHeadlessMcp) {
+        initLinuxX11Threads()
+    }
     LogDirectoryConfigurator.configure(args)
 
     if ("--mcp" in args) {
-        StdioMcpServerRunner.runFromCli(args)
+        try {
+            StdioMcpServerRunner.runFromCli(args)
+        } finally {
+            LogDirectoryConfigurator.shutdown()
+        }
         return
     }
 
@@ -218,7 +226,18 @@ fun main(args: Array<String>) {
             start()
         }
 
-        println("CLAPI_MCP_READY url=${state.embeddedMcpServerController.endpointUrl} pid=${ProcessHandle.current().pid()}")
+        val endpointUrl = state.embeddedMcpServerController.endpointUrl
+        val legacySseUrl = state.embeddedMcpServerController.legacySseUrl
+        val pid = ProcessHandle.current().pid()
+        AppLogging.logger("ClapiMcpServer").info {
+            StdioMcpServerRunner.formatHttpReadyMessage(
+                endpointUrl = endpointUrl,
+                legacySseUrl = legacySseUrl,
+                storageDir = storageDir,
+                pid = pid,
+            )
+        }
+        println("CLAPI_MCP_READY url=$endpointUrl pid=$pid")
         System.out.flush()
 
         try {

@@ -210,7 +210,7 @@ Every task MUST strictly follow this format:
   - Each phase should be a complete, independently testable increment
 - **Final Phase**: Polish & Cross-Cutting Concerns
   - **Conditional `docs/` task(s)**: Only include task(s) to update, extend, or add specific `docs/` pages (and `docs/.vitepress/config.mts` if adding a new page) when `plan.md` identifies warranted documentation impact fitting the current `docs/` scope. Do NOT emit boilerplate `docs/` tasks for small feature additions, minor UI polish, bug fixes, or internal changes.
-  - MUST end with an explicit task to update `CHANGELOG.md` (adding a concise entry under `### New Features` or `### Fixes` with the related GitHub issue link if one exists, creating a new SemVer-bumped `## [X.Y.Z] - TBD` section if the latest version is already released/tagged `v*`, and keeping `gradle.properties` `appVersion` in sync per `AGENTS.md`)
+  - MUST end with an explicit task to update `CHANGELOG.md` (one short, user-facing sentence ≤ 25 words under `### New Features` or `### Fixes` plus a GitHub issue link if one exists, creating a new SemVer-bumped `## [X.Y.Z] - TBD` section if the latest version is already released/tagged `v*`, and keeping `gradle.properties` `appVersion` in sync per `AGENTS.md`)
 
 ## Done When
 

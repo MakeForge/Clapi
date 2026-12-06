@@ -263,6 +263,7 @@ kotlin {
                 implementation(project(":core-scripting"))
                 implementation(project(":mock-server"))
                 implementation(libs.coroutines.core)
+                implementation(libs.kotlin.logging)
                 implementation(libs.serialization.json)
                 implementation(libs.kotlinx.datetime)
                 implementation(libs.ktor.client.core)

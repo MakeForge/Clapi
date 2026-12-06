@@ -14,9 +14,11 @@ After implementing any feature, bug fix, security fix, or notable CI/test/build 
    - Unreleased version: `## [X.Y.Z] - TBD`
    - Released version: `## [X.Y.Z] - YYYY-MM-DD`
    - Keep versions ordered newest-first, separated by `---`.
-2. **Subsection placement**:
-   - `### New Features` — brief, concise description of user-facing features or enhancements, with a clickable link to the related GitHub issue when one exists (e.g., `[#42](https://github.com/MakeForge/Clapi/issues/42)`).
-   - `### Fixes` — brief, concise description of bug fixes, UI fixes, security updates, and CI/test/build fixes, with GitHub issue links when applicable.
+2. **Entry style & subsection placement**:
+   - Place user-facing features or enhancements under `### New Features`, and bug/UI/security/CI fixes under `### Fixes`.
+   - Write **one short, plain-language sentence per bullet (≤ 25 words)** describing the user-facing outcome, followed by a clickable GitHub issue link when one exists:
+     - Example: `- **HTTP Mock Route Matching**: Added request body, query, and header predicates for conditional mock responses ([#42](https://github.com/MakeForge/Clapi/issues/42)).`
+   - Keep bullets high-level: omit internal class names, file paths, Gradle tasks, and exhaustive sub-feature lists.
 3. **Released vs. unreleased version check**:
    - Inspect the topmost `## [X.Y.Z] - ...` section in `CHANGELOG.md` and check Git tags (`git tag --list 'v*'`).
    - If the topmost section is **unreleased** (`TBD` and no `vX.Y.Z` Git tag exists), add the new entry under that section and verify `appVersion` in `gradle.properties` matches `X.Y.Z`.

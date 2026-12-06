@@ -46,9 +46,21 @@ Example MCP client configuration (`claude_desktop_config.json` / `.mcp.json`):
 }
 ```
 
-> **Stdio Framing Guarantee**: In `--mcp` mode, Clapi captures `stdout` exclusively for newline-delimited JSON-RPC 2.0 protocol frames and redirects all diagnostic logs to `stderr`.
+> **Stdio Framing Guarantee**: In `--mcp` mode, Clapi captures `stdout` exclusively for newline-delimited JSON-RPC 2.0 protocol frames and logs startup readiness (`Clapi MCP server (headless stdio) is ready and listening on stdio ...`) along with all diagnostic logs to `stderr` (and `<storageDir>/logs/clapi.log`).
 
-### B. Embedded Desktop HTTP Mode (`127.0.0.1`)
+### B. Headless HTTP Mode (`--mcp-http-headless` over `127.0.0.1`)
+
+Use headless HTTP mode when you want a local HTTP/SSE MCP server without opening the desktop GUI (for example, in CI, scripts, or terminal-first workflows):
+
+```bash
+# Bind to port 3333 (or omit --mcp-port / pass 0 for an automatic ephemeral port):
+Clapi --mcp-http-headless --mcp-port 3333
+
+# With a custom workspace directory:
+Clapi --mcp-http-headless --mcp-port 3333 --dir /path/to/workspace
+```
+
+### C. Embedded Desktop HTTP Mode (`127.0.0.1`)
 
 Use embedded mode when you want to collaborate interactively with an AI agent while watching collections, requests, environments, mock servers, and console logs update live in the Clapi Desktop GUI:
 

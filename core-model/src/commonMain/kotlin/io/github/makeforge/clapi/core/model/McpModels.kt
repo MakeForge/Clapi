@@ -130,7 +130,7 @@ data class McpServerCapabilities(
 data class McpInitializeParams(
     val protocolVersion: String = MCP_PROTOCOL_VERSION,
     val capabilities: McpClientCapabilities = McpClientCapabilities(),
-    val clientInfo: McpImplementation = McpImplementation(name = "Clapi", version = "1.19.0"),
+    val clientInfo: McpImplementation = McpImplementation(name = "Clapi", version = ClapiVersion.APP_VERSION),
 )
 
 @Serializable

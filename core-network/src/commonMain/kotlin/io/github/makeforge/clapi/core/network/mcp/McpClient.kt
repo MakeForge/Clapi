@@ -4,6 +4,7 @@ package io.github.makeforge.clapi.core.network.mcp
 import io.github.makeforge.clapi.core.model.JsonRpcEnvelope
 import io.github.makeforge.clapi.core.model.JsonRpcError
 import io.github.makeforge.clapi.core.model.JsonRpcErrorCodes
+import io.github.makeforge.clapi.core.model.ClapiVersion
 import io.github.makeforge.clapi.core.model.MCP_PROTOCOL_VERSION
 import io.github.makeforge.clapi.core.model.McpClientCapabilities
 import io.github.makeforge.clapi.core.model.McpCompleteArgument
@@ -317,7 +318,7 @@ class McpClient(
         val params = McpInitializeParams(
             protocolVersion = MCP_PROTOCOL_VERSION,
             capabilities = McpClientCapabilities(),
-            clientInfo = McpImplementation(name = "Clapi", version = "1.19.0"),
+            clientInfo = McpImplementation(name = "Clapi", version = ClapiVersion.APP_VERSION),
         )
         val result = try {
             request<McpInitializeResult>("initialize", encodeParams(params))

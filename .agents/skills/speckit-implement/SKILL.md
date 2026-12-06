@@ -180,7 +180,7 @@ You **MUST** consider the user input before proceeding (if not empty).
      - Verify any `docs/` tasks planned in `tasks.md` / `plan.md` are completed (including `docs/.vitepress/config.mts` nav/sidebar updates if a new page was added).
      - If no `docs/` tasks were planned, briefly evaluate against `docs/.vitepress/config.mts` whether the implemented changes made an existing `docs/` page inaccurate or introduced a substantial user-facing capability that fits the current `docs/` scope. Only update, extend, or add `docs/` pages if clearly warranted — leave `docs/` untouched for tiny changes, minor UI tweaks/polish, bug fixes, or small feature additions.
    - **Changelog & version update (REQUIRED)**: Follow the **Changelog & Versioning Policy** in `AGENTS.md`:
-     - Update `CHANGELOG.md` with a concise summary under `### New Features` or `### Fixes` (including a clickable link to the related GitHub issue if one exists).
+     - Add one short, plain-language sentence (≤ 25 words) under `### New Features` or `### Fixes` describing the user-facing outcome, plus a clickable GitHub issue link if one exists (omit internal classes and implementation details).
      - Check whether the topmost version in `CHANGELOG.md` is already released (has a release date instead of `TBD`, or a matching `vX.Y.Z` Git tag exists); if so, add a new SemVer-bumped `## [X.Y.Z] - TBD` section at the top.
      - Ensure `appVersion` in `gradle.properties` matches the active unreleased version in `CHANGELOG.md`.
 

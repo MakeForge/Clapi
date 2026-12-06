@@ -42,6 +42,8 @@ class McpStdioLoggingIsolationTest {
         val logger = AppLogging.logger("McpIsolationTest")
         val logMarker = "MCP_DIAGNOSTIC_LOG_MESSAGE_999"
         logger.info { logMarker }
+        val readyMessage = StdioMcpServerRunner.formatStdioReadyMessage(storageDir = tempDir, pid = 1234L)
+        logger.info { readyMessage }
 
         // Protocol writes to protocolOut
         val jsonRpcMarker = """{"jsonrpc":"2.0","result":{},"id":1}"""
@@ -50,5 +52,6 @@ class McpStdioLoggingIsolationTest {
         val outString = capturedOut.toString(Charsets.UTF_8.name())
         assertTrue(outString.contains(jsonRpcMarker), "Stdout must contain protocol JSON-RPC frames")
         assertFalse(outString.contains(logMarker), "Stdout must NEVER contain diagnostic log text")
+        assertFalse(outString.contains(readyMessage), "Stdout must NEVER contain MCP readiness log text")
     }
 }
