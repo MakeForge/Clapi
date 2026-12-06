@@ -3,6 +3,7 @@ package io.github.makeforge.clapi.ui.desktop
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -12,6 +13,8 @@ import io.github.makeforge.clapi.ui.shared.components.TitleBarBrandContent
 import io.github.makeforge.clapi.ui.shared.state.AppState
 import org.junit.Rule
 import org.junit.Test
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class ToolbarTooltipUiTest {
 
@@ -82,5 +85,55 @@ class ToolbarTooltipUiTest {
         composeRule
             .onNodeWithTag("toolbar-tooltip-toggle-sidebar", useUnmergedTree = true)
             .assertIsDisplayed()
+    }
+
+    @Test
+    fun mcp_server_button_is_left_of_global_variables_toggles_server_and_opens_settings() {
+        val state = AppState().apply {
+            settings.mcpServerPort = 0
+            settings.mcpServerEnabled = false
+        }
+        try {
+            composeRule.setContent { MainScreen(state) }
+            composeRule.waitForIdle()
+
+            val mcpBtn = composeRule.onNodeWithTag("mcp-server-toolbar-button", useUnmergedTree = true)
+            val globalBtn = composeRule.onNodeWithTag("global-variables-button", useUnmergedTree = true)
+            mcpBtn.assertIsDisplayed()
+            globalBtn.assertIsDisplayed()
+            assertTrue(
+                mcpBtn.getUnclippedBoundsInRoot().right <= globalBtn.getUnclippedBoundsInRoot().left + androidx.compose.ui.unit.Dp(4f),
+                "Expected MCP Server button to be positioned to the left of Global Variables button",
+            )
+
+            // Stopped state shows red dot
+            composeRule.onNodeWithTag("mcp-server-status-dot-stopped", useUnmergedTree = true).assertExists()
+
+            // Click opens menu and enables MCP server -> green dot
+            mcpBtn.performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("mcp-server-menu-toggle", useUnmergedTree = true).performClick()
+            composeRule.waitForIdle()
+            assertTrue(state.embeddedMcpServerController.isRunning)
+            composeRule.onNodeWithTag("mcp-server-status-dot-running", useUnmergedTree = true).assertExists()
+
+            // Click again disables MCP server -> red dot
+            mcpBtn.performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("mcp-server-menu-toggle", useUnmergedTree = true).performClick()
+            composeRule.waitForIdle()
+            assertFalse(state.embeddedMcpServerController.isRunning)
+            composeRule.onNodeWithTag("mcp-server-status-dot-stopped", useUnmergedTree = true).assertExists()
+
+            // Click MCP Server Settings opens SettingsDialog directly on MCP Server section
+            mcpBtn.performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("mcp-server-menu-settings", useUnmergedTree = true).performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("settings-dialog", useUnmergedTree = true).assertIsDisplayed()
+            composeRule.onNodeWithTag("mcp-server-enable-toggle", useUnmergedTree = true).assertIsDisplayed()
+        } finally {
+            state.embeddedMcpServerController.stop()
+        }
     }
 }

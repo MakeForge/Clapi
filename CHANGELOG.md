@@ -12,6 +12,7 @@ All notable changes to Clapi are documented here.
 - **Local Mock Servers (HTTP, GraphQL & gRPC)**: Added YAML-first local mock servers with live hot-reload, conditional request matching, Faker templates, traffic inspection, Git sync, and MCP automation.
 - **Request Execution History**: Added chronological execution history, per-request response history dropdowns, read-only snapshot tabs with restore/re-send actions, retention settings, and MCP inspection.
 - **Import Specifications from URL**: Added direct URL import for remote OpenAPI 3.0+, OpenCollection, and Insomnia v5 specifications.
+- **Top Toolbar MCP Server Quick Control**: Added an MCP Server status icon next to Global Variables with a live green/red indicator, quick enable/disable toggle, and settings shortcut.
 - **Bundled MCP Reference Documentation**: Exposed searchable Clapi documentation to AI agents via the `clapi_docs` MCP tool and `clapi://docs` resources.
 - **Windows Microsoft Store & macOS Homebrew Distribution**: Added Microsoft Store MSIX packaging and publishing alongside a macOS Homebrew Cask (`brew install --cask makeforge/tap/clapi`).
 

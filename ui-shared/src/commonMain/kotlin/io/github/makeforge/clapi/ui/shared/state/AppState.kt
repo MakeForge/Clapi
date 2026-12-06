@@ -510,7 +510,16 @@ class AppState(openDefaultTab: Boolean = true) {
     val dialogs = DialogState()
     var showSettingsDialog: Boolean
         get() = dialogs.isShown(AppDialog.Settings)
-        set(value) = dialogs.setShown(AppDialog.Settings, value)
+        set(value) {
+            if (!value) requestedSettingsSection = null
+            dialogs.setShown(AppDialog.Settings, value)
+        }
+    var requestedSettingsSection by mutableStateOf<String?>(null)
+
+    fun openSettingsSection(sectionName: String) {
+        requestedSettingsSection = sectionName
+        dialogs.show(AppDialog.Settings)
+    }
     var showHelpDialog: Boolean
         get() = dialogs.isShown(AppDialog.Help)
         set(value) = dialogs.setShown(AppDialog.Help, value)

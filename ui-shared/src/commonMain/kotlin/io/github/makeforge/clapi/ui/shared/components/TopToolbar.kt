@@ -9,6 +9,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
@@ -42,6 +44,7 @@ import androidx.compose.ui.window.PopupProperties
 import io.github.makeforge.clapi.ui.shared.components.dialogs.env.parseHexColor
 import io.github.makeforge.clapi.ui.shared.generated.resources.Res
 import io.github.makeforge.clapi.ui.shared.generated.resources.ic_help_outline
+import io.github.makeforge.clapi.ui.shared.generated.resources.ic_mcp_server
 import io.github.makeforge.clapi.ui.shared.generated.resources.ic_menu
 import io.github.makeforge.clapi.ui.shared.generated.resources.ic_more_vert
 import io.github.makeforge.clapi.ui.shared.generated.resources.ic_public
@@ -49,6 +52,7 @@ import io.github.makeforge.clapi.ui.shared.generated.resources.ic_settings
 import io.github.makeforge.clapi.ui.shared.generated.resources.ic_view_sidebar
 import io.github.makeforge.clapi.ui.shared.generated.resources.ic_view_week
 import io.github.makeforge.clapi.ui.shared.i18n.Strings
+import io.github.makeforge.clapi.ui.shared.persistence.SettingsRepository
 import io.github.makeforge.clapi.ui.shared.state.AppState
 import io.github.makeforge.clapi.ui.shared.state.EnvState
 import io.github.makeforge.clapi.ui.shared.state.ResponseLayout
@@ -190,6 +194,9 @@ fun TopToolbar(
             )
         }
 
+        // Embedded MCP Server quick control
+        McpServerToolbarButton(state = state)
+
         // Settings
         IconButtonWithTooltip(
             tooltip = Strings.settings,
@@ -315,6 +322,132 @@ private fun EnvironmentChip(state: AppState) {
                 text = { Text("${Strings.globalVariables}…") },
                 onClick = {
                     state.showGlobalVariablesDialog = true
+                    menuExpanded = false
+                },
+            )
+        }
+    }
+}
+
+@Composable
+internal fun McpServerToolbarButton(
+    state: AppState,
+    modifier: Modifier = Modifier,
+    buttonModifier: Modifier = Modifier,
+    tooltipOffset: IntOffset = IntOffset(0, 40),
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    val controller = state.embeddedMcpServerController
+    val isRunning = controller.isRunning
+    val isEnabled = state.settings.mcpServerEnabled || isRunning
+    val statusDotColor = if (isRunning) ClapiColors.StatusSuccess else ClapiColors.Error
+    val tooltipText = if (isRunning) {
+        "${Strings.t("mcp_server")}: ${Strings.t("mcp_server_running")} ${controller.endpointUrl}"
+    } else {
+        "${Strings.t("mcp_server")}: ${Strings.t("mcp_server_stopped")}"
+    }
+
+    Box(modifier = modifier) {
+        IconButtonWithTooltip(
+            tooltip = tooltipText,
+            tooltipTag = "toolbar-tooltip-mcp-server",
+            offset = tooltipOffset,
+            onClick = { menuExpanded = true },
+            modifier = buttonModifier.testTag("mcp-server-toolbar-button"),
+        ) {
+            Box(modifier = Modifier.size(22.dp)) {
+                Icon(
+                    painter = painterResource(Res.drawable.ic_mcp_server),
+                    contentDescription = Strings.t("mcp_server"),
+                    tint = ClapiColors.OnSurfaceVariant,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .align(Alignment.Center),
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(ClapiColors.Surface)
+                        .padding(1.dp)
+                        .clip(CircleShape)
+                        .background(statusDotColor)
+                        .testTag(
+                            if (isRunning) "mcp-server-status-dot-running"
+                            else "mcp-server-status-dot-stopped",
+                        ),
+                )
+            }
+        }
+
+        DropdownMenu(
+            expanded = menuExpanded,
+            onDismissRequest = { menuExpanded = false },
+            modifier = Modifier.testTag("mcp-server-toolbar-menu"),
+        ) {
+            Column(
+                modifier = Modifier
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                    .testTag("mcp-server-menu-status"),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(statusDotColor),
+                    )
+                    Text(
+                        text = if (isRunning) {
+                            "${Strings.t("mcp_server_running")} ${controller.endpointUrl}"
+                        } else {
+                            Strings.t("mcp_server_stopped")
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = ClapiColors.OnSurface,
+                    )
+                }
+                controller.lastError?.takeIf { !isRunning }?.let { err ->
+                    Text(
+                        text = err,
+                        fontSize = 11.sp,
+                        color = ClapiColors.Error,
+                    )
+                }
+            }
+
+            HorizontalDivider()
+
+            DenseDropdownMenuItem(
+                modifier = Modifier.testTag("mcp-server-menu-toggle"),
+                text = {
+                    Text(
+                        text = if (isEnabled) {
+                            Strings.t("mcp_server_disable_action")
+                        } else {
+                            Strings.t("mcp_server_enable_action")
+                        },
+                    )
+                },
+                onClick = {
+                    val nextEnabled = !isEnabled
+                    state.settings.mcpServerEnabled = nextEnabled
+                    SettingsRepository.save(state.settings)
+                    controller.applySettings()
+                    menuExpanded = false
+                },
+            )
+
+            DenseDropdownMenuItem(
+                modifier = Modifier.testTag("mcp-server-menu-settings"),
+                text = { Text("${Strings.t("mcp_server_settings")}…") },
+                onClick = {
+                    state.openSettingsSection("MCP_SERVER")
                     menuExpanded = false
                 },
             )

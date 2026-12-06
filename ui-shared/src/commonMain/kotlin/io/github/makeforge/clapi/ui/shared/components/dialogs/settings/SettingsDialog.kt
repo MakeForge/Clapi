@@ -91,7 +91,20 @@ fun SettingsDialog(
 ) {
     if (!state.showSettingsDialog && useDialogWindow) return
 
-    var selectedSection by remember { mutableStateOf(initialSection) }
+    var selectedSection by remember {
+        mutableStateOf(
+            state.requestedSettingsSection?.let { name ->
+                runCatching { SettingsSection.valueOf(name) }.getOrNull()
+            } ?: initialSection,
+        )
+    }
+    LaunchedEffect(state.requestedSettingsSection) {
+        val requested = state.requestedSettingsSection ?: return@LaunchedEffect
+        runCatching { SettingsSection.valueOf(requested) }.getOrNull()?.let { section ->
+            selectedSection = section
+        }
+        state.requestedSettingsSection = null
+    }
     val settings = state.settings
 
     val dragState = rememberDraggableDialogState()

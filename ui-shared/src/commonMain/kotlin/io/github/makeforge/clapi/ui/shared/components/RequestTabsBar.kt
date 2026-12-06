@@ -340,6 +340,12 @@ fun RequestTabsBar(
                     )
                 }
 
+                McpServerToolbarButton(
+                    state = state,
+                    buttonModifier = Modifier.size(32.dp),
+                    tooltipOffset = IntOffset(0, 30),
+                )
+
                 IconButtonWithTooltip(
                     tooltip = Strings.settings,
                     tooltipTag = "toolbar-tooltip-settings",
