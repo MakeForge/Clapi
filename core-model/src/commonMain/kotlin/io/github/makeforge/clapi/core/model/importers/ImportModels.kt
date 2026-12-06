@@ -9,6 +9,7 @@ import io.github.makeforge.clapi.core.model.opencollection.FolderItem
 enum class ImportSourceType {
     FILE,
     CLIPBOARD,
+    URL,
 }
 
 /**
@@ -18,14 +19,17 @@ data class ImportSourceState(
     val type: ImportSourceType = ImportSourceType.FILE,
     val fileName: String? = null,
     val rawContent: String? = null,
+    val sourceUrl: String? = null,
 ) {
     /**
-     * True if FILE mode has loaded non-blank content or CLIPBOARD mode has non-empty text.
+     * True if FILE mode has loaded non-blank content, CLIPBOARD mode has non-empty text,
+     * or URL mode has a non-blank URL (or already downloaded content).
      */
     val isValidScanSource: Boolean
         get() = when (type) {
             ImportSourceType.FILE -> !rawContent.isNullOrBlank()
             ImportSourceType.CLIPBOARD -> !rawContent.isNullOrBlank()
+            ImportSourceType.URL -> !sourceUrl.isNullOrBlank() || !rawContent.isNullOrBlank()
         }
 }
 

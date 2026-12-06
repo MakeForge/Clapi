@@ -35,6 +35,7 @@ Clapi provides a streamlined import dialog to bring existing API specifications 
 1. Click the **Import** button in the sidebar (or press `⌘ + O` / `Ctrl + O`).
 2. Select your input method:
    - **File Import**: Drag and drop `.json` or `.yaml` files into the dropzone or click **Choose Files**.
-   - **Clipboard Import**: Click **Scan Clipboard** to detect copied raw specification text or cURL commands.
-3. Review the parsed endpoints in the summary preview.
-4. Click **Import into Workspace** to generate the collection and folders.
+   - **Clipboard Import**: Switch to the **Clipboard** tab and click **Scan** to import raw specification text copied to your clipboard.
+   - **URL Import**: Switch to the **URL** tab, enter an `http://` or `https://` specification URL, and click **Download & Scan** (or press `Enter`) to fetch and parse the remote specification using your configured network/proxy settings.
+3. Review the parsed folders and environments in the summary preview.
+4. Click **Import** to add the selected items to your workspace.

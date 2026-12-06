@@ -79,10 +79,17 @@ class ImportSpecificationUiTest {
         // Switch to Clipboard
         composeRule.onNodeWithTag("import-tab-clipboard", useUnmergedTree = true).performClick()
         composeRule.onNodeWithTag("import-dropzone").assertDoesNotExist()
+        composeRule.onNodeWithTag("import-url-panel").assertDoesNotExist()
+
+        // Switch to URL
+        composeRule.onNodeWithTag("import-tab-url", useUnmergedTree = true).performClick()
+        composeRule.onNodeWithTag("import-url-panel").assertIsDisplayed()
+        composeRule.onNodeWithTag("import-dropzone").assertDoesNotExist()
 
         // Switch back to File
         composeRule.onNodeWithTag("import-tab-file", useUnmergedTree = true).performClick()
         composeRule.onNodeWithTag("import-dropzone").assertIsDisplayed()
+        composeRule.onNodeWithTag("import-url-panel").assertDoesNotExist()
     }
 
     @Test
