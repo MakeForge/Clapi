@@ -33,12 +33,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.makeforge.clapi.core.model.ExecutionHistoryDetail
@@ -74,6 +76,9 @@ internal fun ExecutionHistoryRow(
     val interactionSource = remember { MutableInteractionSource() }
     val isHovered by interactionSource.collectIsHoveredAsState()
     var showMenu by remember { mutableStateOf(false) }
+    var menuOffset by remember { mutableStateOf(DpOffset.Zero) }
+    var rowCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var menuAnchorCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val density = LocalDensity.current
     val tooltipIndentPx = with(density) { 28.dp.roundToPx() }
     val scope = rememberCoroutineScope()
@@ -110,6 +115,7 @@ internal fun ExecutionHistoryRow(
             .clip(RoundedCornerShape(6.dp))
             .background(if (isHovered) ClapiColors.HoverOverlay else Color.Transparent)
             .onGloballyPositioned { coordinates ->
+                rowCoords = coordinates
                 if (sharedSidebarTooltipState.hoveredItemId == "history-${entry.executionId}") {
                     val position = coordinates.positionInRoot()
                     sharedSidebarTooltipState.updateHoverPosition(
@@ -123,6 +129,12 @@ internal fun ExecutionHistoryRow(
             .handPointerHover()
             .onPointerEvent(PointerEventType.Press) {
                 if (it.buttons.isSecondaryPressed) {
+                    menuOffset = computeContextMenuOffset(
+                        event = it,
+                        sourceCoordinates = rowCoords,
+                        anchorCoordinates = menuAnchorCoords,
+                        density = density,
+                    )
                     showMenu = true
                 }
             }
@@ -165,9 +177,12 @@ internal fun ExecutionHistoryRow(
             color = ClapiColors.OnSurfaceDim,
             fontSize = 10.sp,
         )
-        Box {
+        Box(modifier = Modifier.onGloballyPositioned { menuAnchorCoords = it }) {
             IconButtonWithTooltip(
-                onClick = { showMenu = true },
+                onClick = {
+                    menuOffset = DpOffset.Zero
+                    showMenu = true
+                },
                 tooltip = Strings.t("history_actions"),
                 modifier = Modifier.size(20.dp).testTag(legacyCompatibleActionsTag),
             ) {
@@ -181,6 +196,7 @@ internal fun ExecutionHistoryRow(
             DropdownMenu(
                 expanded = showMenu,
                 onDismissRequest = { showMenu = false },
+                offset = menuOffset,
             ) {
                 DenseDropdownMenuItem(
                     text = { Text(Strings.historyOpenSnapshot) },

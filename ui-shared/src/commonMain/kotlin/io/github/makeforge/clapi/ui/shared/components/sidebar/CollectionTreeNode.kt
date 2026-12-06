@@ -60,6 +60,7 @@ import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
@@ -68,6 +69,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.makeforge.clapi.core.model.HttpMethodType
@@ -190,13 +192,23 @@ internal fun CollectionTreeNode(
     val showCollectionInsertionBelow = isFolderNode && node.id == dropCollectionTargetId && dropCollectionInsertAfter
 
     var showMenu by remember { mutableStateOf(false) }
+    var menuOffset by remember { mutableStateOf(DpOffset.Zero) }
+    var rowCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var menuAnchorCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var showAddMenu by remember { mutableStateOf(false) }
     val modifierHeldOnPress = remember { booleanArrayOf(false) }
     val childControlPressed = remember { booleanArrayOf(false) }
     val rowRootTopPx = remember { floatArrayOf(0f) }
 
+    val density = LocalDensity.current
     val handleRowPointerPress: (PointerEvent) -> Unit = { event ->
         if (event.buttons.isSecondaryPressed && (isFolderNode || isRequest)) {
+            menuOffset = computeContextMenuOffset(
+                event = event,
+                sourceCoordinates = rowCoordinates,
+                anchorCoordinates = menuAnchorCoordinates,
+                density = density,
+            )
             showMenu = true
         } else if (event.buttons.isPrimaryPressed && (isFolderNode || isRequest)) {
             val isCtrl = event.keyboardModifiers.isCtrlPressed || event.keyboardModifiers.isMetaPressed
@@ -228,7 +240,6 @@ internal fun CollectionTreeNode(
     }
 
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
-    val density = LocalDensity.current
     val indentPx = with(density) { indent.roundToPx() }
 
     // Tooltip: communicate hovered item + text to the shared overlay.
@@ -293,6 +304,7 @@ internal fun CollectionTreeNode(
                     shape = RoundedCornerShape(6.dp),
                 )
                 .onGloballyPositioned { coordinates ->
+                    rowCoordinates = coordinates
                     val position = coordinates.positionInRoot()
                     rowRootTopPx[0] = position.y
                     onNodePositioned(
@@ -413,7 +425,7 @@ internal fun CollectionTreeNode(
                     modifier = Modifier
                         .handPointerHover()
                         .onPointerEvent(PointerEventType.Press) {
-                            childControlPressed[0] = true
+                            if (!it.buttons.isSecondaryPressed) childControlPressed[0] = true
                         }
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
@@ -616,7 +628,7 @@ internal fun CollectionTreeNode(
             Row(
                 modifier = Modifier
                     .onPointerEvent(PointerEventType.Press) {
-                        childControlPressed[0] = true
+                        if (!it.buttons.isSecondaryPressed) childControlPressed[0] = true
                     }
                     .clickable(
                         interactionSource = actionsInteraction,
@@ -688,9 +700,12 @@ internal fun CollectionTreeNode(
                 )
                 else -> null
             }
-            Box {
+            Box(modifier = Modifier.onGloballyPositioned { menuAnchorCoordinates = it }) {
                 IconButtonWithTooltip(
-                    onClick = { showMenu = true },
+                    onClick = {
+                        menuOffset = DpOffset.Zero
+                        showMenu = true
+                    },
                     tooltip = actionsTooltip,
                     modifier = Modifier.size(20.dp).testTag("collection-actions-${node.id}"),
                 ) {
@@ -704,6 +719,7 @@ internal fun CollectionTreeNode(
                     expanded = showMenu,
                     onDismissRequest = { showMenu = false },
                     model = contextMenuModel,
+                    offset = menuOffset,
                 )
             }
             }

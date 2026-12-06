@@ -250,6 +250,8 @@ object AotTrainingRunner {
         delay(150.milliseconds)
         state.selectedBottomTab = BottomTab.LOGS
         delay(150.milliseconds)
+        state.selectedBottomTab = BottomTab.MCP_LOGS
+        delay(150.milliseconds)
         state.bottomPanelExpanded = false
     }
 

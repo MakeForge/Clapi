@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.makeforge.clapi.mcp.server.ClapiMcpServer
+import io.github.makeforge.clapi.mcp.server.McpServerLogging
 import io.github.makeforge.clapi.mcp.server.transport.KtorMcpServerHost
 import io.github.makeforge.clapi.ui.shared.build.GeneratedBuildInfo
 import io.github.makeforge.clapi.ui.shared.state.AppState
@@ -63,6 +64,9 @@ class EmbeddedMcpServerController(
             } catch (e: Exception) {
                 lastException = e
                 if (isBindException(e) && attempt < attempts) {
+                    McpServerLogging.warn {
+                        "Port 127.0.0.1:$safePort busy (attempt $attempt/$attempts); retrying in ${bindRetryDelayMs} ms"
+                    }
                     runCatching { Thread.sleep(bindRetryDelayMs) }
                 } else {
                     break
@@ -72,6 +76,7 @@ class EmbeddedMcpServerController(
         host = null
         isRunning = false
         lastError = lastException?.message ?: "Failed to bind MCP server on 127.0.0.1:$safePort"
+        McpServerLogging.error { "Embedded MCP server failed to start on 127.0.0.1:$safePort: $lastError" }
         return false
     }
 

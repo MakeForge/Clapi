@@ -237,7 +237,8 @@ class TabDragDropUiTest {
         return node.positionInRoot.x + node.size.width / 2f
     }
 
-    private fun createFiveTabsState(): AppState = AppState().apply {
+    private fun createFiveTabsState(sidebarExpanded: Boolean = false): AppState = AppState().apply {
+        this.sidebarExpanded = sidebarExpanded
         openTabs[0].name = "Tab 0"
         addTab(name = "Tab 1", method = HttpMethodType.POST)
         addTab(name = "Tab 2", method = HttpMethodType.PUT)
@@ -474,12 +475,12 @@ class TabDragDropUiTest {
 
     @Test
     fun scenario10_dragging_first_tab_right_in_overflowing_tab_bar_keeps_leftmost_tab_interactive() {
-        val state = createFiveTabsState()
+        val state = createFiveTabsState(sidebarExpanded = true)
         val (t0, t1, t2, t3, t4) = state.openTabs.map { it.id }
 
         // Force a narrower root width so the 5 tabs overflow horizontally, matching CI font metrics.
         composeRule.setContent {
-            Box(modifier = Modifier.size(width = 780.dp, height = 600.dp)) {
+            Box(modifier = Modifier.size(width = 840.dp, height = 600.dp)) {
                 MainScreen(state)
             }
         }

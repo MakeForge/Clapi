@@ -478,6 +478,9 @@ class AppState(openDefaultTab: Boolean = true) {
     /** Structured network-event log shown in the Logs tab (fixes M-3). */
     val networkEventLogs: androidx.compose.runtime.snapshots.SnapshotStateList<ConsoleEntry>
         get() = diagnostics.networkEventLogs
+    /** Dedicated MCP Server operational log shown in the MCP Logs tab. */
+    val mcpServerLogs: androidx.compose.runtime.snapshots.SnapshotStateList<ConsoleEntry>
+        get() = diagnostics.mcpServerLogs
     private val fallbackTestResults = mutableStateListOf<TestResultEntry>()
     internal var standaloneTestResultsTab by mutableStateOf<RequestTabState?>(null)
     val testResults: androidx.compose.runtime.snapshots.SnapshotStateList<TestResultEntry>

@@ -195,6 +195,7 @@ object Strings {
     val console: String @Composable @ReadOnlyComposable get() = t("console")
     val testResults: String @Composable @ReadOnlyComposable get() = t("test_results")
     val logs: String @Composable @ReadOnlyComposable get() = t("logs")
+    val mcpLogs: String @Composable @ReadOnlyComposable get() = t("mcp_logs")
 
     val importCollection: String @Composable @ReadOnlyComposable get() = t("import_collection")
     val exportCollection: String @Composable @ReadOnlyComposable get() = t("export_collection")

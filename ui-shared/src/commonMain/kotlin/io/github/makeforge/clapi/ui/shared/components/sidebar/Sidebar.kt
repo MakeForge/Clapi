@@ -51,10 +51,12 @@ import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import io.github.makeforge.clapi.ui.shared.components.DenseDropdownMenuItem
 import io.github.makeforge.clapi.ui.shared.components.SharedTooltipCoordinator
@@ -433,16 +435,36 @@ fun Sidebar(
 
                 Box(modifier = Modifier.weight(1f)) {
                     var showExportMenu by remember { mutableStateOf(false) }
+                    var exportMenuOffset by remember { mutableStateOf(DpOffset.Zero) }
+                    var exportAnchorCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+                    var exportButtonCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
 
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onGloballyPositioned { exportAnchorCoords = it },
+                    ) {
                     OutlinedButton(
-                        onClick = { showExportMenu = true },
+                        onClick = {
+                            exportMenuOffset = DpOffset.Zero
+                            showExportMenu = true
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(30.dp)
                             .pointerHoverIcon(PointerIcon.Hand)
                             .testTag("sidebar-export-button")
+                            .onGloballyPositioned { exportButtonCoords = it }
                             .onPointerEvent(PointerEventType.Press) {
-                                if (it.buttons.isSecondaryPressed) showExportMenu = true
+                                if (it.buttons.isSecondaryPressed) {
+                                    exportMenuOffset = computeContextMenuOffset(
+                                        event = it,
+                                        sourceCoordinates = exportButtonCoords,
+                                        anchorCoordinates = exportAnchorCoords,
+                                        density = density,
+                                    )
+                                    showExportMenu = true
+                                }
                             },
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                         shape = RoundedCornerShape(6.dp),
@@ -467,6 +489,7 @@ fun Sidebar(
                     DropdownMenu(
                         expanded = showExportMenu,
                         onDismissRequest = { showExportMenu = false },
+                        offset = exportMenuOffset,
                         modifier = Modifier.testTag("sidebar-export-menu"),
                     ) {
                         DenseDropdownMenuItem(
@@ -508,6 +531,7 @@ fun Sidebar(
                             modifier = Modifier.testTag("export-openapi-yaml-item"),
                         )
                     }
+                    }
                 }
             }
 
@@ -538,18 +562,6 @@ fun Sidebar(
                 },
             )
 
-                sidebarMockServersSection(
-                    state = state,
-                    records = mockRecords,
-                    runtimeStates = mockRuntimeStates,
-                    scope = scope,
-                    persistWorkspaceAsync = ::persistWorkspaceAsync,
-                    onRenameMockServer = { target ->
-                        renameMockTarget = target
-                        renameMockValue = target.displayName
-                    },
-                )
-
                 sidebarEnvironmentsSection(
                     state = state,
                     scope = scope,
@@ -561,6 +573,18 @@ fun Sidebar(
                     onRenameEnvironment = { index, name ->
                         renameEnvironmentIndex = index
                         renameEnvironmentValue = name
+                    },
+                )
+
+                sidebarMockServersSection(
+                    state = state,
+                    records = mockRecords,
+                    runtimeStates = mockRuntimeStates,
+                    scope = scope,
+                    persistWorkspaceAsync = ::persistWorkspaceAsync,
+                    onRenameMockServer = { target ->
+                        renameMockTarget = target
+                        renameMockValue = target.displayName
                     },
                 )
 

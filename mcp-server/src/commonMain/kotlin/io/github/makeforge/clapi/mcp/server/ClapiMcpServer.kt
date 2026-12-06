@@ -125,11 +125,17 @@ class ClapiMcpServer(
         val parsed = try {
             json.parseToJsonElement(rawJson)
         } catch (e: Exception) {
+            McpServerLogging.warn {
+                "[session=${McpServerLogging.shortSessionId(session.id)}] JSON-RPC parse error: ${McpServerLogging.sanitizeSummary(e.message)}"
+            }
             return encodeError(null, JsonRpcErrorCodes.PARSE_ERROR, "Parse error: ${e.message}")
         }
         return when (parsed) {
             is JsonArray -> {
                 if (parsed.isEmpty()) {
+                    McpServerLogging.warn {
+                        "[session=${McpServerLogging.shortSessionId(session.id)}] Rejected empty JSON-RPC batch"
+                    }
                     encodeError(null, JsonRpcErrorCodes.INVALID_REQUEST, "Invalid JSON-RPC batch: empty array")
                 } else {
                     val responses = parsed.mapNotNull { item ->
@@ -139,7 +145,12 @@ class ClapiMcpServer(
                 }
             }
             is JsonObject -> handleJsonRpc(rawJson, session)
-            else -> encodeError(null, JsonRpcErrorCodes.INVALID_REQUEST, "Invalid JSON-RPC payload: expected object or array")
+            else -> {
+                McpServerLogging.warn {
+                    "[session=${McpServerLogging.shortSessionId(session.id)}] Invalid JSON-RPC payload: expected object or array"
+                }
+                encodeError(null, JsonRpcErrorCodes.INVALID_REQUEST, "Invalid JSON-RPC payload: expected object or array")
+            }
         }
     }
 
@@ -147,9 +158,13 @@ class ClapiMcpServer(
         rawJson: String,
         session: McpServerSession = getOrCreateSession(),
     ): JsonObject? {
+        val sid = McpServerLogging.shortSessionId(session.id)
         val envelope = try {
             json.decodeFromString(JsonRpcEnvelope.serializer(), rawJson)
         } catch (e: Exception) {
+            McpServerLogging.warn {
+                "[session=$sid] JSON-RPC parse error: ${McpServerLogging.sanitizeSummary(e.message)}"
+            }
             return encodeError(null, JsonRpcErrorCodes.PARSE_ERROR, "Parse error: ${e.message}")
         }
 
@@ -157,6 +172,7 @@ class ClapiMcpServer(
         val id = envelope.id
         if (method == null) {
             return if (id != null && id !is JsonNull) {
+                McpServerLogging.warn { "[session=$sid] Invalid JSON-RPC request: missing 'method'" }
                 encodeError(id, JsonRpcErrorCodes.INVALID_REQUEST, "Invalid JSON-RPC request: missing 'method'")
             } else {
                 null
@@ -165,52 +181,86 @@ class ClapiMcpServer(
 
         // Notifications (no id) produce no response
         if (id == null || id is JsonNull) {
+            if (method == "notifications/initialized") {
+                McpServerLogging.info { "[session=$sid] Client initialized notification" }
+            } else {
+                McpServerLogging.debug { "[session=$sid] Notification $method" }
+            }
             return null
         }
 
         val params = envelope.params as? JsonObject
+        val startedNanos = System.nanoTime()
         return try {
             when (method) {
-                "initialize" -> handleInitialize(id, params)
-                "ping" -> encodeResult(id, buildJsonObject {})
-                "tools/list" -> handleToolsList(id)
-                "tools/call" -> handleToolsCall(id, params)
-                "resources/list" -> handleResourcesList(id)
-                "resources/templates/list" -> handleResourceTemplatesList(id)
-                "resources/read" -> handleResourcesRead(id, params)
+                "initialize" -> handleInitialize(id, params, sid)
+                "ping" -> {
+                    McpServerLogging.debug { "[session=$sid] ping" }
+                    encodeResult(id, buildJsonObject {})
+                }
+                "tools/list" -> handleToolsList(id, sid)
+                "tools/call" -> handleToolsCall(id, params, sid, startedNanos)
+                "resources/list" -> handleResourcesList(id, sid)
+                "resources/templates/list" -> handleResourceTemplatesList(id, sid)
+                "resources/read" -> handleResourcesRead(id, params, sid, startedNanos)
                 "resources/subscribe" -> {
                     val uri = (params?.get("uri") as? JsonPrimitive)?.contentOrNull.orEmpty()
                     if (uri.isNotBlank()) session.subscribedResources.add(uri)
+                    McpServerLogging.info { "[session=$sid] resources/subscribe uri=$uri" }
                     encodeResult(id, buildJsonObject {})
                 }
                 "resources/unsubscribe" -> {
                     val uri = (params?.get("uri") as? JsonPrimitive)?.contentOrNull.orEmpty()
                     session.subscribedResources.remove(uri)
+                    McpServerLogging.info { "[session=$sid] resources/unsubscribe uri=$uri" }
                     encodeResult(id, buildJsonObject {})
                 }
-                "prompts/list" -> handlePromptsList(id)
-                "prompts/get" -> handlePromptsGet(id, params)
-                "completion/complete" -> handleComplete(id, params)
+                "prompts/list" -> handlePromptsList(id, sid)
+                "prompts/get" -> handlePromptsGet(id, params, sid, startedNanos)
+                "completion/complete" -> handleComplete(id, params, sid)
                 "logging/setLevel" -> {
                     val level = (params?.get("level") as? JsonPrimitive)?.contentOrNull ?: "info"
                     session.logLevel = level
+                    McpServerLogging.info { "[session=$sid] logging/setLevel level=$level" }
                     encodeResult(id, buildJsonObject {})
                 }
-                else -> encodeError(id, JsonRpcErrorCodes.METHOD_NOT_FOUND, "Method not found: $method")
+                else -> {
+                    McpServerLogging.warn { "[session=$sid] Method not found: $method" }
+                    encodeError(id, JsonRpcErrorCodes.METHOD_NOT_FOUND, "Method not found: $method")
+                }
             }
         } catch (e: IllegalArgumentException) {
+            val elapsedMs = (System.nanoTime() - startedNanos) / 1_000_000L
+            McpServerLogging.warn {
+                "[session=$sid] $method invalid params (${elapsedMs} ms): ${McpServerLogging.sanitizeSummary(e.message)}"
+            }
             encodeError(id, JsonRpcErrorCodes.INVALID_PARAMS, e.message ?: "Invalid parameters")
         } catch (e: Exception) {
+            val elapsedMs = (System.nanoTime() - startedNanos) / 1_000_000L
+            McpServerLogging.error(e) {
+                "[session=$sid] $method internal error (${elapsedMs} ms): ${McpServerLogging.sanitizeSummary(e.message)}"
+            }
             encodeError(id, JsonRpcErrorCodes.INTERNAL_ERROR, e.message ?: "Internal server error")
         }
     }
 
-    private fun handleInitialize(id: JsonElement, params: JsonObject?): JsonObject {
+    private fun handleInitialize(id: JsonElement, params: JsonObject?, sid: String): JsonObject {
         val requestedVersion = (params?.get("protocolVersion") as? JsonPrimitive)?.contentOrNull
         val negotiatedVersion = if (requestedVersion in SUPPORTED_MCP_PROTOCOL_VERSIONS) {
             requestedVersion!!
         } else {
             MCP_PROTOCOL_VERSION
+        }
+        val clientInfo = params?.get("clientInfo") as? JsonObject
+        val clientName = (clientInfo?.get("name") as? JsonPrimitive)?.contentOrNull
+        val clientVersion = (clientInfo?.get("version") as? JsonPrimitive)?.contentOrNull
+        val clientDesc = when {
+            !clientName.isNullOrBlank() && !clientVersion.isNullOrBlank() -> "$clientName@$clientVersion"
+            !clientName.isNullOrBlank() -> clientName
+            else -> "unknown"
+        }
+        McpServerLogging.info {
+            "[session=$sid] initialize client=$clientDesc protocol=$negotiatedVersion server=$serverName@$serverVersion"
         }
         val result = McpInitializeResult(
             protocolVersion = negotiatedVersion,
@@ -231,15 +281,27 @@ class ClapiMcpServer(
         return encodeResult(id, json.encodeToJsonElement(McpInitializeResult.serializer(), result))
     }
 
-    private fun handleToolsList(id: JsonElement): JsonObject {
-        val result = McpListToolsResult(tools = allTools())
+    private fun handleToolsList(id: JsonElement, sid: String): JsonObject {
+        val tools = allTools()
+        McpServerLogging.info { "[session=$sid] tools/list -> ${tools.size} tools" }
+        val result = McpListToolsResult(tools = tools)
         return encodeResult(id, json.encodeToJsonElement(McpListToolsResult.serializer(), result))
     }
 
-    private suspend fun handleToolsCall(id: JsonElement, params: JsonObject?): JsonObject {
+    private suspend fun handleToolsCall(
+        id: JsonElement,
+        params: JsonObject?,
+        sid: String,
+        startedNanos: Long,
+    ): JsonObject {
         val toolName = (params?.get("name") as? JsonPrimitive)?.contentOrNull
-            ?: return encodeError(id, JsonRpcErrorCodes.INVALID_PARAMS, "Missing required 'name' in tools/call")
+            ?: run {
+                McpServerLogging.warn { "[session=$sid] tools/call rejected: missing 'name'" }
+                return encodeError(id, JsonRpcErrorCodes.INVALID_PARAMS, "Missing required 'name' in tools/call")
+            }
         val args = (params["arguments"] as? JsonObject) ?: buildJsonObject {}
+        val argSummary = McpServerLogging.summarizeArguments(args)
+        val callLabel = if (argSummary.isEmpty()) toolName else "$toolName($argSummary)"
 
         val toolResult: McpToolResult = try {
             WorkspaceTools.handleToolCall(toolName, args, backend)
@@ -251,48 +313,95 @@ class ClapiMcpServer(
                 ?: MockServerTools.handleToolCall(toolName, args, backend)
                 ?: DocsTools.handleToolCall(toolName, args, backend)
                 ?: extraToolProviders.firstNotNullOfOrNull { it.handleToolCall(toolName, args, backend) }
-                ?: return encodeError(id, JsonRpcErrorCodes.INVALID_PARAMS, "Unknown tool: $toolName")
+                ?: run {
+                    McpServerLogging.warn { "[session=$sid] tools/call rejected: unknown tool '$toolName'" }
+                    return encodeError(id, JsonRpcErrorCodes.INVALID_PARAMS, "Unknown tool: $toolName")
+                }
         } catch (e: Exception) {
+            val elapsedMs = (System.nanoTime() - startedNanos) / 1_000_000L
+            McpServerLogging.error(e) {
+                "[session=$sid] tools/call $callLabel failed (${elapsedMs} ms): ${McpServerLogging.sanitizeSummary(e.message)}"
+            }
             WorkspaceTools.errorResult(e.message ?: "Tool execution failed")
+        }
+
+        val elapsedMs = (System.nanoTime() - startedNanos) / 1_000_000L
+        if (toolResult.isError) {
+            val errDetail = McpServerLogging.sanitizeSummary(toolResult.content.firstOrNull()?.text)
+            McpServerLogging.warn {
+                "[session=$sid] tools/call $callLabel -> ERROR (${elapsedMs} ms)${if (errDetail.isNotEmpty()) ": $errDetail" else ""}"
+            }
+        } else {
+            McpServerLogging.info { "[session=$sid] tools/call $callLabel -> OK (${elapsedMs} ms)" }
         }
 
         return encodeResult(id, json.encodeToJsonElement(McpToolResult.serializer(), toolResult))
     }
 
-    private fun handleResourcesList(id: JsonElement): JsonObject {
-        val result = McpListResourcesResult(resources = McpResourceRegistry.staticResources)
+    private fun handleResourcesList(id: JsonElement, sid: String): JsonObject {
+        val resources = McpResourceRegistry.staticResources
+        McpServerLogging.info { "[session=$sid] resources/list -> ${resources.size} resources" }
+        val result = McpListResourcesResult(resources = resources)
         return encodeResult(id, json.encodeToJsonElement(McpListResourcesResult.serializer(), result))
     }
 
-    private fun handleResourceTemplatesList(id: JsonElement): JsonObject {
-        val result = McpListResourceTemplatesResult(resourceTemplates = McpResourceRegistry.resourceTemplates)
+    private fun handleResourceTemplatesList(id: JsonElement, sid: String): JsonObject {
+        val templates = McpResourceRegistry.resourceTemplates
+        McpServerLogging.info { "[session=$sid] resources/templates/list -> ${templates.size} templates" }
+        val result = McpListResourceTemplatesResult(resourceTemplates = templates)
         return encodeResult(id, json.encodeToJsonElement(McpListResourceTemplatesResult.serializer(), result))
     }
 
-    private suspend fun handleResourcesRead(id: JsonElement, params: JsonObject?): JsonObject {
+    private suspend fun handleResourcesRead(
+        id: JsonElement,
+        params: JsonObject?,
+        sid: String,
+        startedNanos: Long,
+    ): JsonObject {
         val uri = (params?.get("uri") as? JsonPrimitive)?.contentOrNull
-            ?: return encodeError(id, JsonRpcErrorCodes.INVALID_PARAMS, "Missing required 'uri' in resources/read")
+            ?: run {
+                McpServerLogging.warn { "[session=$sid] resources/read rejected: missing 'uri'" }
+                return encodeError(id, JsonRpcErrorCodes.INVALID_PARAMS, "Missing required 'uri' in resources/read")
+            }
         val readResult = McpResourceRegistry.readResource(uri, backend)
+        val elapsedMs = (System.nanoTime() - startedNanos) / 1_000_000L
+        McpServerLogging.info {
+            "[session=$sid] resources/read uri=$uri -> ${readResult.contents.size} item(s) (${elapsedMs} ms)"
+        }
         return encodeResult(id, json.encodeToJsonElement(McpReadResourceResult.serializer(), readResult))
     }
 
-    private fun handlePromptsList(id: JsonElement): JsonObject {
+    private fun handlePromptsList(id: JsonElement, sid: String): JsonObject {
         val prompts = promptProvider.prompts
+        McpServerLogging.info { "[session=$sid] prompts/list -> ${prompts.size} prompts" }
         val result = McpListPromptsResult(prompts = prompts)
         return encodeResult(id, json.encodeToJsonElement(McpListPromptsResult.serializer(), result))
     }
 
-    private suspend fun handlePromptsGet(id: JsonElement, params: JsonObject?): JsonObject {
+    private suspend fun handlePromptsGet(
+        id: JsonElement,
+        params: JsonObject?,
+        sid: String,
+        startedNanos: Long,
+    ): JsonObject {
         val name = (params?.get("name") as? JsonPrimitive)?.contentOrNull
-            ?: return encodeError(id, JsonRpcErrorCodes.INVALID_PARAMS, "Missing required 'name' in prompts/get")
+            ?: run {
+                McpServerLogging.warn { "[session=$sid] prompts/get rejected: missing 'name'" }
+                return encodeError(id, JsonRpcErrorCodes.INVALID_PARAMS, "Missing required 'name' in prompts/get")
+            }
         val argsMap = (params["arguments"] as? JsonObject)?.entries?.mapNotNull { (k, v) ->
             (v as? JsonPrimitive)?.contentOrNull?.let { k to it }
         }?.toMap().orEmpty()
         val promptResult = promptProvider.getPrompt(name, argsMap, backend)
+        val elapsedMs = (System.nanoTime() - startedNanos) / 1_000_000L
+        val keysLabel = if (argsMap.isEmpty()) "" else " keys=${argsMap.keys.joinToString(",")}"
+        McpServerLogging.info {
+            "[session=$sid] prompts/get $name$keysLabel -> ${promptResult.messages.size} message(s) (${elapsedMs} ms)"
+        }
         return encodeResult(id, json.encodeToJsonElement(McpGetPromptResult.serializer(), promptResult))
     }
 
-    private suspend fun handleComplete(id: JsonElement, params: JsonObject?): JsonObject {
+    private suspend fun handleComplete(id: JsonElement, params: JsonObject?, sid: String): JsonObject {
         val argObj = params?.get("argument") as? JsonObject
         val prefix = (argObj?.get("value") as? JsonPrimitive)?.contentOrNull.orEmpty()
         val tree = runCatching { backend.listTree() }.getOrDefault(emptyList())
@@ -300,6 +409,7 @@ class ClapiMcpServer(
             .map { it.slashPath }
             .filter { it.startsWith(prefix, ignoreCase = true) }
             .take(25)
+        McpServerLogging.debug { "[session=$sid] completion/complete -> ${paths.size} suggestion(s)" }
         val result = McpCompleteResult(
             completion = McpCompletion(
                 values = paths,

@@ -20,36 +20,38 @@ class ClapiRollingFileWriter(
 ) : Writer {
 
     companion object {
-        @Volatile
-        private var activeInstance: ClapiRollingFileWriter? = null
+        private val activeInstances = mutableListOf<ClapiRollingFileWriter>()
         private val lock = ReentrantLock()
 
         /**
-         * Reconfigures rolling file logging to output into [logDir].
+         * Reconfigures all active rolling file writers (app + MCP server) to output into [logDir].
          */
         fun reconfigure(logDir: File) {
             lock.withLock {
-                activeInstance?.setupDelegate(logDir)
+                activeInstances.forEach { it.setupDelegate(logDir) }
             }
         }
 
         /**
-         * Flushes the underlying rolling file writer immediately.
+         * Flushes all underlying rolling file writers immediately.
          */
         fun flushCurrent() {
             lock.withLock {
-                activeInstance?.flush()
+                activeInstances.forEach { it.flush() }
             }
         }
     }
 
-    private val baseProperties: MutableMap<String, String> = HashMap(properties)
+    private val filePrefix: String = properties["prefix"]?.trim()?.takeIf { it.isNotEmpty() } ?: "clapi"
+    private val baseProperties: MutableMap<String, String> = HashMap(properties).apply {
+        remove("prefix")
+    }
     @Volatile
     private var delegate: RollingFileWriter? = null
 
     init {
         lock.withLock {
-            activeInstance = this
+            activeInstances.add(this)
             val currentDir = System.getProperty("clapi.log.dir")?.let { File(it) }
             if (currentDir != null) {
                 setupDelegate(currentDir)
@@ -65,8 +67,8 @@ class ClapiRollingFileWriter(
         logDir.mkdirs()
         val old = delegate
         val props = HashMap(baseProperties)
-        props["file"] = "${logDir.absolutePath}/clapi.{date:yyyy-MM-dd}.{count}.log"
-        props["latest"] = "${logDir.absolutePath}/clapi.log"
+        props["file"] = "${logDir.absolutePath}/$filePrefix.{date:yyyy-MM-dd}.{count}.log"
+        props["latest"] = "${logDir.absolutePath}/$filePrefix.log"
         if (!props.containsKey("charset")) props["charset"] = "UTF-8"
         if (!props.containsKey("policies")) props["policies"] = "daily, size: 10mb"
         if (!props.containsKey("backups")) props["backups"] = "5"
@@ -82,6 +84,7 @@ class ClapiRollingFileWriter(
 
     override fun getRequiredLogEntryValues(): Collection<LogEntryValue> = setOf(
         LogEntryValue.DATE,
+        LogEntryValue.THREAD,
         LogEntryValue.LEVEL,
         LogEntryValue.CLASS,
         LogEntryValue.MESSAGE,
@@ -102,6 +105,7 @@ class ClapiRollingFileWriter(
 
     override fun close() {
         lock.withLock {
+            activeInstances.remove(this)
             runCatching { delegate?.close() }
             delegate = null
         }

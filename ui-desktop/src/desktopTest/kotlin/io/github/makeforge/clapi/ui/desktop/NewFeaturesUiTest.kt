@@ -100,7 +100,7 @@ class NewFeaturesUiTest {
 
         // Verify menu items appear with icons
         composeRule.onNodeWithText("Add Folder").assertIsDisplayed()
-        composeRule.onNodeWithText("Add Request").assertIsDisplayed()
+        composeRule.onNodeWithText("HTTP Request").assertIsDisplayed()
         composeRule.onNodeWithText("Export Folder").assertIsDisplayed()
         composeRule.onNodeWithText("Duplicate Folder").assertIsDisplayed()
         composeRule.onNodeWithText("Rename").assertIsDisplayed()
@@ -244,7 +244,7 @@ class NewFeaturesUiTest {
         val expectedLabels = listOf(
             "Add Folder",
             "Rename",
-            "Add Request",
+            "HTTP Request",
             "gRPC Request",
             "WebSocket Request",
             "GraphQL Request",

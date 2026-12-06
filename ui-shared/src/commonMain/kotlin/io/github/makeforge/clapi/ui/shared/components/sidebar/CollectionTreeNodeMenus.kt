@@ -175,11 +175,13 @@ fun CollectionTreeNodeContextMenu(
     onDismissRequest: () -> Unit,
     model: CollectionTreeContextMenuModel?,
     modifier: Modifier = Modifier,
+    offset: DpOffset = DpOffset.Zero,
 ) {
     if (model == null) return
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
+        offset = offset,
         scrollState = rememberScrollState(),
         modifier = modifier,
     ) {
@@ -245,7 +247,7 @@ private fun FolderContextMenuItems(
     RequestCreationMenuItems(
         node = node,
         actions = model.creationActions,
-        httpLabel = Strings.t("add_request"),
+        httpLabel = Strings.httpRequest,
         httpTestTag = "collection-menu-add-request",
         testTagPrefix = "collection-menu",
         onDismissRequest = onDismissRequest,

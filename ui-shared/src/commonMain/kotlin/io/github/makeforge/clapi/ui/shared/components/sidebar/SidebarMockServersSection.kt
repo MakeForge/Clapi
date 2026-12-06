@@ -30,9 +30,13 @@ import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.makeforge.clapi.core.model.mockserver.MockProtocol
@@ -365,6 +369,10 @@ private fun MockServerSidebarRow(
     modifier: Modifier = Modifier,
 ) {
     var showMenu by remember { mutableStateOf(false) }
+    var menuOffset by remember { mutableStateOf(DpOffset.Zero) }
+    var rowCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var menuAnchorCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val density = LocalDensity.current
     val isRunning = runtime?.isRunning == true
     val isError = runtime?.status == MockServerLifecycleStatus.ERROR
     val dotColor = when {
@@ -373,7 +381,11 @@ private fun MockServerSidebarRow(
         else -> ClapiColors.OnSurfaceDim.copy(alpha = 0.45f)
     }
 
-    Box(modifier = modifier.fillMaxWidth()) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { menuAnchorCoords = it },
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -382,8 +394,15 @@ private fun MockServerSidebarRow(
                 .background(if (selected) ClapiColors.SelectedItem else Color.Transparent)
                 .pointerHoverIcon(PointerIcon.Hand)
                 .clickable(onClick = onOpen)
+                .onGloballyPositioned { rowCoords = it }
                 .onPointerEvent(PointerEventType.Press) { event ->
                     if (event.buttons.isSecondaryPressed) {
+                        menuOffset = computeContextMenuOffset(
+                            event = event,
+                            sourceCoordinates = rowCoords,
+                            anchorCoordinates = menuAnchorCoords,
+                            density = density,
+                        )
                         showMenu = true
                     }
                 }
@@ -451,6 +470,7 @@ private fun MockServerSidebarRow(
         DropdownMenu(
             expanded = showMenu,
             onDismissRequest = { showMenu = false },
+            offset = menuOffset,
             modifier = Modifier.testTag("mock-server-menu-${record.id}"),
         ) {
             DenseDropdownMenuItem(

@@ -88,7 +88,7 @@ class ToolbarTooltipUiTest {
     }
 
     @Test
-    fun mcp_server_button_is_left_of_global_variables_toggles_server_and_opens_settings() {
+    fun mcp_server_button_is_left_of_settings_toggles_server_and_opens_settings() {
         val state = AppState().apply {
             settings.mcpServerPort = 0
             settings.mcpServerEnabled = false
@@ -97,13 +97,19 @@ class ToolbarTooltipUiTest {
             composeRule.setContent { MainScreen(state) }
             composeRule.waitForIdle()
 
+            val helpBtn = composeRule.onNodeWithTag("help-about-button", useUnmergedTree = true)
             val mcpBtn = composeRule.onNodeWithTag("mcp-server-toolbar-button", useUnmergedTree = true)
-            val globalBtn = composeRule.onNodeWithTag("global-variables-button", useUnmergedTree = true)
+            val settingsBtn = composeRule.onNodeWithTag("settings-button", useUnmergedTree = true)
+            helpBtn.assertIsDisplayed()
             mcpBtn.assertIsDisplayed()
-            globalBtn.assertIsDisplayed()
+            settingsBtn.assertIsDisplayed()
             assertTrue(
-                mcpBtn.getUnclippedBoundsInRoot().right <= globalBtn.getUnclippedBoundsInRoot().left + androidx.compose.ui.unit.Dp(4f),
-                "Expected MCP Server button to be positioned to the left of Global Variables button",
+                helpBtn.getUnclippedBoundsInRoot().right <= mcpBtn.getUnclippedBoundsInRoot().left + androidx.compose.ui.unit.Dp(4f),
+                "Expected MCP Server button to be positioned to the right of Help button",
+            )
+            assertTrue(
+                mcpBtn.getUnclippedBoundsInRoot().right <= settingsBtn.getUnclippedBoundsInRoot().left + androidx.compose.ui.unit.Dp(4f),
+                "Expected MCP Server button to be positioned to the left of Settings button",
             )
 
             // Stopped state shows red dot

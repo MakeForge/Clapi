@@ -1,14 +1,19 @@
 // Modified by MakeForge (2026)
 package io.github.makeforge.clapi.ui.desktop
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.rightClick
 import io.github.makeforge.clapi.ui.shared.MainScreen
 import io.github.makeforge.clapi.ui.shared.state.AppState
 import io.github.makeforge.clapi.ui.shared.theme.LightAppColors
@@ -51,7 +56,7 @@ class UiRegressionFixTest {
         listOf(
             "Add Folder",
             "Rename",
-            "Add Request",
+            "HTTP Request",
             "New MCP Connection",
             "New SSE Request",
             "Expand All",
@@ -279,6 +284,66 @@ class UiRegressionFixTest {
         // Both backdrop and popup must be present.
         composeRule.onNodeWithTag("variable-popup-backdrop").assertIsDisplayed()
         composeRule.onNodeWithTag("variable-editor-popup").assertIsDisplayed()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun sidebar_right_click_positions_menu_near_cursor_not_trailing_button() {
+        val state = AppStateExamples.demo()
+        val rootId = state.collections.first().id
+        composeRule.setContent { MainScreen(state) }
+
+        val rowNode = composeRule.onNodeWithTag("collection-node-$rootId", useUnmergedTree = true)
+        val rowBounds = rowNode.getUnclippedBoundsInRoot()
+        val actionsBounds = composeRule.onNodeWithTag("collection-actions-$rootId", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+
+        // Right-click near the left portion of the row (x = 40px inside the row)
+        rowNode.performMouseInput {
+            rightClick(Offset(x = 40f, y = height / 2f))
+        }
+        composeRule.waitForIdle()
+
+        val menuItemBounds = composeRule.onNodeWithTag("collection-menu-add-request", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        composeRule.onNodeWithText("HTTP Request", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Add Request", useUnmergedTree = true).assertDoesNotExist()
+
+        // Menu must appear near the mouse cursor (well to the left of the trailing 3-dot button)
+        assertTrue(
+            menuItemBounds.left < actionsBounds.left,
+            "Expected right-click context menu (${menuItemBounds.left}) to open near cursor, left of actions button (${actionsBounds.left}), row left=${rowBounds.left}",
+        )
+        assertTrue(
+            menuItemBounds.left >= rowBounds.left,
+            "Expected right-click context menu (${menuItemBounds.left}) to be >= row left (${rowBounds.left})",
+        )
+    }
+
+    @Test
+    fun sidebar_mock_servers_section_is_ordered_under_environments() {
+        val state = AppStateExamples.demo()
+        composeRule.setContent { MainScreen(state) }
+
+        val environmentsBounds = composeRule.onNodeWithText("Environments", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val mockServersBounds = composeRule.onNodeWithText("Mock Servers", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val historyBounds = composeRule.onNodeWithText("History", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            environmentsBounds.bottom <= mockServersBounds.top,
+            "Expected Mock Servers (${mockServersBounds.top}) under Environments (${environmentsBounds.bottom})",
+        )
+        assertTrue(
+            mockServersBounds.bottom <= historyBounds.top,
+            "Expected Mock Servers (${mockServersBounds.bottom}) above History (${historyBounds.top})",
+        )
     }
 }
 

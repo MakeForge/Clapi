@@ -81,7 +81,7 @@ enum class ResponseTab(val label: String) {
 }
 
 enum class BottomTab(val label: String) {
-    CONSOLE("Console"), TEST_RESULTS("Test Results"), LOGS("Logs")
+    CONSOLE("Console"), TEST_RESULTS("Test Results"), LOGS("Logs"), MCP_LOGS("MCP Logs")
 }
 
 enum class LogLevel { INFO, SUCCESS, WARNING, ERROR }

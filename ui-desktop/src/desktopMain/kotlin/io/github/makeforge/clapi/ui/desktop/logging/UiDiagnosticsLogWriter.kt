@@ -9,6 +9,7 @@ class UiDiagnosticsLogWriter(properties: Map<String, String> = emptyMap()) : Wri
     override fun getRequiredLogEntryValues(): Collection<LogEntryValue> = setOf(
         LogEntryValue.DATE,
         LogEntryValue.LEVEL,
+        LogEntryValue.TAG,
         LogEntryValue.CLASS,
         LogEntryValue.MESSAGE,
         LogEntryValue.EXCEPTION,

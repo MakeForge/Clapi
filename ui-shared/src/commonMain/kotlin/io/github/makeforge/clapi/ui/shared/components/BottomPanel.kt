@@ -76,11 +76,13 @@ fun BottomPanel(
     modifier: Modifier = Modifier,
 ) {
     val noConsoleOutput = Strings.t("no_console_output")
+    val noMcpLogs = Strings.t("no_mcp_logs")
     val noTestResults = Strings.t("no_test_results")
     val copyOutputLabel = Strings.t("copy_output")
     val consoleLabel = Strings.console
     val testResultsLabel = Strings.testResults
     val logsLabel = Strings.logs
+    val mcpLogsLabel = Strings.mcpLogs
 
     Column(modifier = modifier.fillMaxWidth().testTag("bottom-panel")) {
         // ── Toggle bar ──────────────────────────────────────────
@@ -128,12 +130,13 @@ fun BottomPanel(
                                     BottomTab.CONSOLE -> consoleLabel
                                     BottomTab.TEST_RESULTS -> testResultsLabel
                                     BottomTab.LOGS -> logsLabel
+                                    BottomTab.MCP_LOGS -> mcpLogsLabel
                                 },
                                 fontSize = 11.sp,
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                                 color = if (selected) ClapiColors.Primary else ClapiColors.OnSurfaceDim,
                             )
-                            // Show count badge on CONSOLE and LOGS tabs
+                            // Show count badge on CONSOLE, LOGS, and MCP_LOGS tabs
                             if (tab == BottomTab.CONSOLE && state.consoleLogs.isNotEmpty()) {
                                 Text(
                                     "${state.consoleLogs.size}",
@@ -148,6 +151,17 @@ fun BottomPanel(
                             if (tab == BottomTab.LOGS && state.networkEventLogs.isNotEmpty()) {
                                 Text(
                                     "${state.networkEventLogs.size}",
+                                    fontSize = 9.sp,
+                                    color = ClapiColors.OnSurfaceDim,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .background(ClapiColors.SurfaceHigh)
+                                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                                )
+                            }
+                            if (tab == BottomTab.MCP_LOGS && state.mcpServerLogs.isNotEmpty()) {
+                                Text(
+                                    "${state.mcpServerLogs.size}",
                                     fontSize = 9.sp,
                                     color = ClapiColors.OnSurfaceDim,
                                     modifier = Modifier
@@ -186,6 +200,7 @@ fun BottomPanel(
                                 BottomTab.CONSOLE -> state.consoleLogs.asConsoleTextDump(noConsoleOutput)
                                 // M-3: Logs tab copies network event logs, not console logs
                                 BottomTab.LOGS -> state.networkEventLogs.asConsoleTextDump(noConsoleOutput)
+                                BottomTab.MCP_LOGS -> state.mcpServerLogs.asConsoleTextDump(noMcpLogs)
                                 BottomTab.TEST_RESULTS -> state.testResults.asTestResultsTextDump(noTestResults)
                             }
                         )
@@ -193,6 +208,7 @@ fun BottomPanel(
                             BottomTab.CONSOLE -> consoleLabel
                             BottomTab.TEST_RESULTS -> testResultsLabel
                             BottomTab.LOGS -> logsLabel
+                            BottomTab.MCP_LOGS -> mcpLogsLabel
                         }
                         state.log("Copied ${tabLabel.lowercase()} output", LogLevel.INFO)
                     },
@@ -212,6 +228,7 @@ fun BottomPanel(
                             BottomTab.TEST_RESULTS -> state.testResults.clear()
                             // M-3: Clear only network event logs for the Logs tab
                             BottomTab.LOGS         -> state.networkEventLogs.clear()
+                            BottomTab.MCP_LOGS     -> state.mcpServerLogs.clear()
                         }
                     },
                     tooltip = Strings.t("clear"),
@@ -257,11 +274,12 @@ fun BottomPanel(
                         .background(ClapiColors.SurfaceVariant),
                 ) {
                 when (state.selectedBottomTab) {
-                    BottomTab.CONSOLE      -> ConsoleView(state.consoleLogs)
+                    BottomTab.CONSOLE      -> ConsoleView(state.consoleLogs, emptyLabel = noConsoleOutput)
                     BottomTab.TEST_RESULTS -> TestResultsView(state.testResults)
                     // M-3: LOGS shows only network-level events (HTTP start/retry/done),
                     // keeping it distinct from the general-purpose Console tab.
-                    BottomTab.LOGS         -> ConsoleView(state.networkEventLogs)
+                    BottomTab.LOGS         -> ConsoleView(state.networkEventLogs, emptyLabel = noConsoleOutput)
+                    BottomTab.MCP_LOGS     -> ConsoleView(state.mcpServerLogs, emptyLabel = noMcpLogs, listTestTag = "mcp-logs-output")
                 }
             }
             }
@@ -290,10 +308,14 @@ private fun List<TestResultEntry>.asTestResultsTextDump(emptyLabel: String): Str
 // ── Console View ────────────────────────────────────────────────
 
 @Composable
-private fun ConsoleView(logs: List<ConsoleEntry>) {
+private fun ConsoleView(
+    logs: List<ConsoleEntry>,
+    emptyLabel: String,
+    listTestTag: String = "console-output",
+) {
     if (logs.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(Strings.t("no_console_output"), color = ClapiColors.OnSurfaceDim, fontSize = 12.sp)
+            Text(emptyLabel, color = ClapiColors.OnSurfaceDim, fontSize = 12.sp)
         }
     } else {
         val listState = rememberLazyListState()
@@ -303,7 +325,7 @@ private fun ConsoleView(logs: List<ConsoleEntry>) {
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(end = 12.dp, start = 8.dp, top = 8.dp, bottom = 8.dp)
-                    .testTag("console-output"),
+                    .testTag(listTestTag),
             ) {
                 itemsIndexed(logs, key = { index, it -> "${it.timestamp}_${it.message.hashCode()}_$index" }) { _, entry ->
                     ConsoleRow(entry)

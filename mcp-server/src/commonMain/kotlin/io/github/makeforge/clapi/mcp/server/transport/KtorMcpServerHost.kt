@@ -1,6 +1,7 @@
 package io.github.makeforge.clapi.mcp.server.transport
 
 import io.github.makeforge.clapi.mcp.server.ClapiMcpServer
+import io.github.makeforge.clapi.mcp.server.McpServerLogging
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -88,7 +89,13 @@ class KtorMcpServerHost(
             }.getOrNull()
             actualPort = resolved ?: requestedPort
             engine = srv
+            McpServerLogging.info {
+                "HTTP transport listening on $endpointUrl (legacy SSE: $legacySseUrl, version: ${mcpServer.serverVersion})"
+            }
         } catch (e: Throwable) {
+            McpServerLogging.error(e) {
+                "Failed to bind HTTP transport on $host:$requestedPort: ${McpServerLogging.sanitizeSummary(e.message)}"
+            }
             runCatching { srv.stop(0, 0, TimeUnit.MILLISECONDS) }
             throw e
         }
@@ -104,6 +111,9 @@ class KtorMcpServerHost(
         channels.forEach { ch -> runCatching { ch.close() } }
         runCatching {
             current.stop(gracePeriodMillis, timeoutMillis, TimeUnit.MILLISECONDS)
+        }
+        McpServerLogging.info {
+            "HTTP transport stopped on $endpointUrl (closed ${channels.size} SSE stream(s))"
         }
     }
 }
@@ -161,6 +171,9 @@ fun Route.installClapiMcpRoutes(
         call.applyMcpCors()
         val sessionHeader = call.request.header("Mcp-Session-Id")
         if (!sessionHeader.isNullOrBlank() && !mcpServer.sessions.containsKey(sessionHeader)) {
+            McpServerLogging.warn {
+                "POST /mcp rejected (404): unknown session=${McpServerLogging.shortSessionId(sessionHeader)}"
+            }
             call.respond(HttpStatusCode.NotFound, "Unknown MCP session")
             return@post
         }
@@ -195,15 +208,21 @@ fun Route.installClapiMcpRoutes(
         call.applyMcpCors()
         val sessionHeader = call.request.header("Mcp-Session-Id")
         if (sessionHeader.isNullOrBlank()) {
+            McpServerLogging.warn { "GET /mcp rejected (405): missing Mcp-Session-Id header" }
             call.respond(HttpStatusCode.MethodNotAllowed, "GET SSE requires active Mcp-Session-Id")
             return@get
         }
         val session = mcpServer.sessions[sessionHeader]
         if (session == null) {
+            McpServerLogging.warn {
+                "GET /mcp rejected (404): unknown session=${McpServerLogging.shortSessionId(sessionHeader)}"
+            }
             call.respond(HttpStatusCode.NotFound, "Unknown MCP session")
             return@get
         }
+        val sid = McpServerLogging.shortSessionId(session.id)
         val channel = sseChannels.getOrPut(session.id) { Channel(Channel.UNLIMITED) }
+        McpServerLogging.info { "[session=$sid] SSE stream connected (GET /mcp)" }
         call.response.header(HttpHeaders.CacheControl, "no-cache")
         call.respondTextWriter(contentType = ContentType.parse("text/event-stream")) {
             // Immediately flush an SSE comment so Ktor Netty commits HTTP 200 + text/event-stream
@@ -217,6 +236,7 @@ fun Route.installClapiMcpRoutes(
                 }
             } finally {
                 sseChannels.remove(session.id, channel)
+                McpServerLogging.info { "[session=$sid] SSE stream disconnected (GET /mcp)" }
             }
         }
     }
@@ -225,8 +245,11 @@ fun Route.installClapiMcpRoutes(
         call.applyMcpCors()
         val sessionHeader = call.request.header("Mcp-Session-Id")
         if (sessionHeader != null) {
-            mcpServer.sessions.remove(sessionHeader)
+            val removed = mcpServer.sessions.remove(sessionHeader) != null
             sseChannels.remove(sessionHeader)?.close()
+            McpServerLogging.info {
+                "[session=${McpServerLogging.shortSessionId(sessionHeader)}] Session terminated (DELETE /mcp, existed=$removed)"
+            }
         }
         call.respond(HttpStatusCode.NoContent)
     }
@@ -235,8 +258,10 @@ fun Route.installClapiMcpRoutes(
     get("/mcp/sse") {
         call.applyMcpCors()
         val session = mcpServer.getOrCreateSession(null)
+        val sid = McpServerLogging.shortSessionId(session.id)
         val channel = Channel<String>(Channel.UNLIMITED)
         sseChannels[session.id] = channel
+        McpServerLogging.info { "[session=$sid] Legacy SSE session connected (GET /mcp/sse)" }
         call.response.header(HttpHeaders.CacheControl, "no-cache")
         call.respondTextWriter(contentType = ContentType.parse("text/event-stream")) {
             write("event: endpoint\ndata: /mcp/messages?sessionId=${session.id}\n\n")
@@ -248,6 +273,7 @@ fun Route.installClapiMcpRoutes(
                 }
             } finally {
                 sseChannels.remove(session.id, channel)
+                McpServerLogging.info { "[session=$sid] Legacy SSE session disconnected (GET /mcp/sse)" }
             }
         }
     }

@@ -36,11 +36,13 @@ import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import io.github.makeforge.clapi.ui.shared.components.dialogs.env.parseHexColor
 import io.github.makeforge.clapi.ui.shared.components.DenseDropdownMenuItem
@@ -72,6 +74,9 @@ internal fun EnvironmentRow(
     val interactionSource = remember { MutableInteractionSource() }
     val isHovered by interactionSource.collectIsHoveredAsState()
     var showMenu by remember { mutableStateOf(false) }
+    var menuOffset by remember { mutableStateOf(DpOffset.Zero) }
+    var rowCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var menuAnchorCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
 
     var envRowRootY  by remember { mutableStateOf(0) }
     var envRowHeight by remember { mutableStateOf(0) }
@@ -108,11 +113,8 @@ internal fun EnvironmentRow(
             .background(rowBackground)
             .hoverable(interactionSource)
             .pointerHoverIcon(PointerIcon.Hand)
-            .onPointerEvent(PointerEventType.Press) { if (it.buttons.isSecondaryPressed) showMenu = true }
-            .combinedClickable(onClick = onClick, onDoubleClick = onDoubleClick)
-            .padding(start = 28.dp, end = 4.dp, top = 5.dp, bottom = 5.dp)
-            .testTag("env-row-$envName")
             .onGloballyPositioned { coords ->
+                rowCoords = coords
                 val pos = coords.positionInRoot()
                 envRowRootY  = pos.y.toInt()
                 envRowHeight = coords.size.height
@@ -123,7 +125,21 @@ internal fun EnvironmentRow(
                         indentXPx   = envIndentPx,
                     )
                 }
-            },
+            }
+            .onPointerEvent(PointerEventType.Press) {
+                if (it.buttons.isSecondaryPressed) {
+                    menuOffset = computeContextMenuOffset(
+                        event = it,
+                        sourceCoordinates = rowCoords,
+                        anchorCoordinates = menuAnchorCoords,
+                        density = envDensity,
+                    )
+                    showMenu = true
+                }
+            }
+            .combinedClickable(onClick = onClick, onDoubleClick = onDoubleClick)
+            .padding(start = 28.dp, end = 4.dp, top = 5.dp, bottom = 5.dp)
+            .testTag("env-row-$envName"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -162,9 +178,16 @@ internal fun EnvironmentRow(
                     modifier = Modifier.size(14.dp),
                 )
             }
-            Box(modifier = Modifier.width(24.dp)) {
+            Box(
+                modifier = Modifier
+                    .width(24.dp)
+                    .onGloballyPositioned { menuAnchorCoords = it },
+            ) {
                 IconButtonWithTooltip(
-                    onClick = { showMenu = true },
+                    onClick = {
+                        menuOffset = DpOffset.Zero
+                        showMenu = true
+                    },
                     tooltip = Strings.t("environment_actions"),
                     modifier = Modifier
                         .size(24.dp)
@@ -178,7 +201,11 @@ internal fun EnvironmentRow(
                         modifier = Modifier.size(14.dp),
                     )
                 }
-                DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                DropdownMenu(
+                    expanded = showMenu,
+                    onDismissRequest = { showMenu = false },
+                    offset = menuOffset,
+                ) {
                     DenseDropdownMenuItem(
                         text = { Text(Strings.t("duplicate_environment")) },
                         leadingIcon = { Icon(painter = painterResource(Res.drawable.ic_content_copy), contentDescription = null, modifier = Modifier.size(16.dp)) },

@@ -455,7 +455,7 @@ class DialogsSettingsAndShortcutsUiTest {
         composeRule.waitForIdle()
         assertEquals(1, state.historyItems.size)
 
-        // 6. BottomPanel tab switching (Console, Test Results, Logs)
+        // 6. BottomPanel tab switching (Console, Test Results, Logs, MCP Logs)
         composeRule.onNodeWithText("Console", useUnmergedTree = true).performClick()
         composeRule.waitForIdle()
         assertEquals(BottomTab.CONSOLE, state.selectedBottomTab)
@@ -465,6 +465,9 @@ class DialogsSettingsAndShortcutsUiTest {
         composeRule.onNodeWithText("Logs", useUnmergedTree = true).performClick()
         composeRule.waitForIdle()
         assertEquals(BottomTab.LOGS, state.selectedBottomTab)
+        composeRule.onNodeWithText("MCP Logs", useUnmergedTree = true).performClick()
+        composeRule.waitForIdle()
+        assertEquals(BottomTab.MCP_LOGS, state.selectedBottomTab)
 
         // 7. Detached response viewer stays synced across Send and tab close
         composeRule.runOnUiThread {

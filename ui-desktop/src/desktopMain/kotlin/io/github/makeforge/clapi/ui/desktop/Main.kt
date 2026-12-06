@@ -40,6 +40,7 @@ import dev.nucleusframework.window.tao.LocalWindowExceptionHandlerFactory
 import dev.nucleusframework.window.tao.WindowExceptionHandlerFactory
 import io.github.makeforge.clapi.core.logging.AppLogging
 import io.github.makeforge.clapi.core.storage.opencollection.DefaultCanonicalCollectionRepository
+import io.github.makeforge.clapi.mcp.server.McpServerLogging
 import io.github.makeforge.clapi.mcp.server.transport.StdioMcpServerRunner
 import io.github.makeforge.clapi.ui.desktop.aot.AotTrainingRunner
 import io.github.makeforge.clapi.ui.desktop.logging.GlobalCrashHandler
@@ -229,7 +230,7 @@ fun main(args: Array<String>) {
         val endpointUrl = state.embeddedMcpServerController.endpointUrl
         val legacySseUrl = state.embeddedMcpServerController.legacySseUrl
         val pid = ProcessHandle.current().pid()
-        AppLogging.logger("ClapiMcpServer").info {
+        McpServerLogging.info {
             StdioMcpServerRunner.formatHttpReadyMessage(
                 endpointUrl = endpointUrl,
                 legacySseUrl = legacySseUrl,

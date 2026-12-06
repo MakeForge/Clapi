@@ -1,8 +1,8 @@
 package io.github.makeforge.clapi.mcp.server.transport
 
-import io.github.makeforge.clapi.core.logging.AppLogging
 import io.github.makeforge.clapi.core.model.ClapiVersion
 import io.github.makeforge.clapi.mcp.server.ClapiMcpServer
+import io.github.makeforge.clapi.mcp.server.McpServerLogging
 import io.github.makeforge.clapi.mcp.server.backend.HeadlessWorkspaceBackend
 import kotlinx.coroutines.runBlocking
 import java.io.BufferedReader
@@ -23,8 +23,6 @@ import java.nio.charset.StandardCharsets
  * and never corrupt newline-delimited JSON-RPC framing on `stdout`.
  */
 object StdioMcpServerRunner {
-
-    private val logger = AppLogging.logger("ClapiMcpServer")
 
     fun formatStdioReadyMessage(
         storageDir: String,
@@ -77,14 +75,18 @@ object StdioMcpServerRunner {
         val backend = HeadlessWorkspaceBackend(baseDirectory = storageDir)
         val server = ClapiMcpServer(backend = backend, serverVersion = appVersion)
 
-        logger.info { formatStdioReadyMessage(storageDir = storageDir) }
+        McpServerLogging.info { formatStdioReadyMessage(storageDir = storageDir) }
 
-        runBlocking {
-            runStreamLoop(
-                input = protocolIn,
-                output = protocolOut,
-                server = server,
-            )
+        try {
+            runBlocking {
+                runStreamLoop(
+                    input = protocolIn,
+                    output = protocolOut,
+                    server = server,
+                )
+            }
+        } finally {
+            McpServerLogging.info { "Clapi MCP server (headless stdio) stopped (stdin closed)" }
         }
     }
 

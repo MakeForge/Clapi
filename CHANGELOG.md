@@ -13,6 +13,7 @@ All notable changes to Clapi are documented here.
 - **Request Execution History**: Added chronological execution history, per-request response history dropdowns, read-only snapshot tabs with restore/re-send actions, retention settings, and MCP inspection.
 - **Import Specifications from URL**: Added direct URL import for remote OpenAPI 3.0+, OpenCollection, and Insomnia v5 specifications.
 - **Top Toolbar MCP Server Quick Control**: Added an MCP Server status icon next to Global Variables with a live green/red indicator, quick enable/disable toggle, and settings shortcut.
+- **MCP Server Logs & Async Log File**: Added structured MCP server logging to a dedicated bottom-bar **MCP Logs** view and an asynchronous rolling `mcp-server.log` file.
 - **Bundled MCP Reference Documentation**: Exposed searchable Clapi documentation to AI agents via the `clapi_docs` MCP tool and `clapi://docs` resources.
 - **Windows Microsoft Store & macOS Homebrew Distribution**: Added Microsoft Store MSIX packaging and publishing alongside a macOS Homebrew Cask (`brew install --cask makeforge/tap/clapi`).
 
@@ -23,6 +24,7 @@ All notable changes to Clapi are documented here.
 - **Embedded MCP Server Compatibility & Live UI Sync**: Fixed Streamable HTTP/SSE compatibility, batch JSON-RPC handling, shutdown port cleanup, and live Desktop UI updates during MCP calls.
 - **Headless MCP Readiness & Version Sync**: Added startup readiness logs with endpoint addresses in headless MCP modes and synced MCP version reporting with the app version.
 - **Editor & RabbitMQ Reliability**: Fixed RabbitMQ dirty tracking and tab persistence, stopped HTTP header leakage on non-HTTP tabs, and resolved editor scroll/layout issues.
+- **Sidebar Context Menus & Section Order**: Positioned sidebar right-click menus at the mouse cursor, labeled HTTP request creation as "HTTP Request", and moved Mock Servers below Environments.
 
 ---
 

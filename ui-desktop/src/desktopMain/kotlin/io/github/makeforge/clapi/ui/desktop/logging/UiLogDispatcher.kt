@@ -1,5 +1,6 @@
 package io.github.makeforge.clapi.ui.desktop.logging
 
+import io.github.makeforge.clapi.core.logging.AppLogging
 import io.github.makeforge.clapi.ui.shared.state.ConsoleEntry
 import io.github.makeforge.clapi.ui.shared.state.DiagnosticsLogState
 import io.github.makeforge.clapi.ui.shared.state.LogLevel
@@ -16,6 +17,7 @@ object UiLogDispatcher {
     @Volatile
     private var diagnosticsState: DiagnosticsLogState? = null
     private val pendingQueue = ConcurrentLinkedQueue<ConsoleEntry>()
+    private val pendingMcpQueue = ConcurrentLinkedQueue<ConsoleEntry>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     @Volatile
     private var isFlushScheduled = false
@@ -27,11 +29,13 @@ object UiLogDispatcher {
 
     fun clear() {
         pendingQueue.clear()
+        pendingMcpQueue.clear()
     }
 
     fun unbind() {
         diagnosticsState = null
         pendingQueue.clear()
+        pendingMcpQueue.clear()
     }
 
     fun dispatch(logEntry: LogEntry) {
@@ -42,21 +46,32 @@ object UiLogDispatcher {
             Level.DEBUG, Level.TRACE -> LogLevel.INFO
             else -> LogLevel.INFO
         }
-        val prefix = logEntry.className?.substringAfterLast('.') ?: "App"
         val baseMsg = logEntry.message ?: ""
         val exMsg = logEntry.exception?.let { " - ${it.message ?: it::class.simpleName}" } ?: ""
-        val message = "[$prefix] $baseMsg$exMsg"
         val timestamp = runCatching { logEntry.timestamp?.toDate()?.time }.getOrNull() ?: System.currentTimeMillis()
+        val isMcpServer = logEntry.tag == AppLogging.MCP_SERVER_TAG
 
-        val entry = ConsoleEntry(
-            message = message,
-            level = level,
-            timestamp = timestamp,
-        )
-
-        pendingQueue.add(entry)
-        while (pendingQueue.size > DiagnosticsLogState.MAX_CONSOLE_LOGS) {
-            pendingQueue.poll()
+        if (isMcpServer) {
+            val entry = ConsoleEntry(
+                message = "$baseMsg$exMsg",
+                level = level,
+                timestamp = timestamp,
+            )
+            pendingMcpQueue.add(entry)
+            while (pendingMcpQueue.size > DiagnosticsLogState.MAX_MCP_SERVER_LOGS) {
+                pendingMcpQueue.poll()
+            }
+        } else {
+            val prefix = logEntry.className?.substringAfterLast('.') ?: "App"
+            val entry = ConsoleEntry(
+                message = "[$prefix] $baseMsg$exMsg",
+                level = level,
+                timestamp = timestamp,
+            )
+            pendingQueue.add(entry)
+            while (pendingQueue.size > DiagnosticsLogState.MAX_CONSOLE_LOGS) {
+                pendingQueue.poll()
+            }
         }
 
         if (diagnosticsState != null) {
@@ -83,6 +98,15 @@ object UiLogDispatcher {
         }
         if (batch.isNotEmpty()) {
             state.appendBatch(batch)
+        }
+
+        val mcpBatch = mutableListOf<ConsoleEntry>()
+        while (true) {
+            val entry = pendingMcpQueue.poll() ?: break
+            mcpBatch.add(entry)
+        }
+        if (mcpBatch.isNotEmpty()) {
+            state.appendMcpBatch(mcpBatch)
         }
     }
 

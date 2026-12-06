@@ -18,6 +18,8 @@ object LogDirectoryConfigurator {
         if (!Configuration.isFrozen()) {
             Configuration.set("writer2.file", "${logDir.absolutePath}/clapi.{date:yyyy-MM-dd}.{count}.log")
             Configuration.set("writer2.latest", "${logDir.absolutePath}/clapi.log")
+            Configuration.set("writer4.file", "${logDir.absolutePath}/mcp-server.{date:yyyy-MM-dd}.{count}.log")
+            Configuration.set("writer4.latest", "${logDir.absolutePath}/mcp-server.log")
         }
 
         val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
