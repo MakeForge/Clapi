@@ -108,9 +108,11 @@ class SharedEditorComponentsUiTest {
 
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("rabbitmq-add-variant", useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onNodeWithTag("rabbitmq-message-editor-text", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithTag("rabbitmq-message-editor", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithTag("rabbitmq-message-editor-input", useUnmergedTree = true).assertExists()
         composeRule.onNodeWithTag("websocket-add-variant", useUnmergedTree = true).assertDoesNotExist()
-        composeRule.onNodeWithTag("websocket-message-editor-text", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("websocket-message-editor", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("websocket-message-editor-input", useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test

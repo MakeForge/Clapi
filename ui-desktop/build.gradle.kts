@@ -85,6 +85,75 @@ roborazzi {
     generateComposePreviewDesktopTests {
         enable = true
         packages = listOf("io.github.makeforge.clapi.ui.desktop.preview")
+        testerQualifiedClassName = "io.github.makeforge.clapi.ui.desktop.preview.ClapiDesktopPreviewTester"
+    }
+}
+
+val roborazziFontsDir = layout.projectDirectory.dir("src/desktopTest/resources/roborazzi-fonts")
+val roborazziFontConfigDir = layout.buildDirectory.dir("tmp/roborazzi-fontconfig")
+val roborazziFontConfigFile = roborazziFontConfigDir.map { it.file("fonts.conf") }
+
+val prepareRoborazziFontConfig by tasks.registering {
+    val fontsDir = roborazziFontsDir
+    val configDir = roborazziFontConfigDir
+    val configFile = roborazziFontConfigFile
+    inputs.dir(fontsDir)
+    outputs.file(configFile)
+    doLast {
+        val cfg = configFile.get().asFile
+        val cacheDir = configDir.get().dir("cache").asFile
+        cfg.parentFile.mkdirs()
+        cacheDir.mkdirs()
+        val fontsPath = fontsDir.asFile.absolutePath.replace("&", "&amp;").replace("<", "&lt;")
+        val cachePath = cacheDir.absolutePath.replace("&", "&amp;").replace("<", "&lt;")
+        cfg.writeText(
+            """
+            <?xml version="1.0"?>
+            <!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+            <fontconfig>
+              <dir>$fontsPath</dir>
+              <cachedir>$cachePath</cachedir>
+              <match target="pattern">
+                <test qual="any" name="family"><string>sans</string></test>
+                <edit name="family" mode="assign" binding="strong"><string>Noto Sans</string></edit>
+              </match>
+              <match target="pattern">
+                <test qual="any" name="family"><string>sans-serif</string></test>
+                <edit name="family" mode="assign" binding="strong"><string>Noto Sans</string></edit>
+              </match>
+              <match target="pattern">
+                <test qual="any" name="family"><string>SansSerif</string></test>
+                <edit name="family" mode="assign" binding="strong"><string>Noto Sans</string></edit>
+              </match>
+              <match target="pattern">
+                <test qual="any" name="family"><string>serif</string></test>
+                <edit name="family" mode="assign" binding="strong"><string>Noto Sans</string></edit>
+              </match>
+              <match target="pattern">
+                <test qual="any" name="family"><string>mono</string></test>
+                <edit name="family" mode="assign" binding="strong"><string>Noto Sans Mono</string></edit>
+              </match>
+              <match target="pattern">
+                <test qual="any" name="family"><string>monospace</string></test>
+                <edit name="family" mode="assign" binding="strong"><string>Noto Sans Mono</string></edit>
+              </match>
+              <match target="pattern">
+                <test qual="any" name="family"><string>Monospaced</string></test>
+                <edit name="family" mode="assign" binding="strong"><string>Noto Sans Mono</string></edit>
+              </match>
+              <match target="pattern">
+                <edit name="family" mode="append_last"><string>Noto Sans</string></edit>
+                <edit name="family" mode="append_last"><string>Noto Sans Symbols2</string></edit>
+              </match>
+              <match target="font">
+                <edit name="antialias" mode="assign"><bool>true</bool></edit>
+                <edit name="hinting" mode="assign"><bool>false</bool></edit>
+                <edit name="autohint" mode="assign"><bool>false</bool></edit>
+                <edit name="rgba" mode="assign"><const>none</const></edit>
+              </match>
+            </fontconfig>
+            """.trimIndent() + "\n",
+        )
     }
 }
 
@@ -843,6 +912,8 @@ tasks.withType<Test>().configureEach {
         it.contains("Roborazzi", ignoreCase = true) || it.contains("Screenshots", ignoreCase = true)
     }
     if (isRoborazziRun) {
+        dependsOn(prepareRoborazziFontConfig)
+        environment("FONTCONFIG_FILE", roborazziFontConfigFile.get().asFile.absolutePath)
         filter {
             // Roborazzi generates test classes under the `roborazzi` package or ending in `PreviewTest`
             includeTestsMatching("*Roborazzi*")

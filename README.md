@@ -26,7 +26,7 @@
 <p align="center">
   <strong>The Bullshit-Free API Client</strong><br/>
 <p align="center">
-  Open-Source multi-protocol (HTTP, GraphQL, WebSocket, gRPC, RabbitMQ, MCP, SSE) Desktop API development tool with zero telemetry or cloud lock-in, extensive Secret Manager support, Git-native sync and built-in MCP Server for Windows, Linux, macOS for free.
+  Open-Source multi-protocol (HTTP, GraphQL, WebSocket, gRPC, RabbitMQ, MCP, SSE) Desktop API development tool with zero telemetry or cloud lock-in, extensive Secret Manager support, Git-native sync, Mock Servers, built-in MCP Server for Windows, Linux, macOS for free.
 </p>
 
 <p align="center">

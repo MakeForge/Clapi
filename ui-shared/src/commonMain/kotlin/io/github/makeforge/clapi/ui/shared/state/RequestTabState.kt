@@ -187,8 +187,10 @@ class RequestTabState(
         savedSnapshot = currentSnapshotForDirtyTracking()
     }
 
-    private fun currentSnapshot(lightweight: Boolean = false): String =
-        "$name#${payload.snapshotTag}#${payload.dirtySnapshot(lightweight)}"
+    private fun currentSnapshot(lightweight: Boolean = false): String {
+        val core = "$name#${payload.snapshotTag}#${payload.dirtySnapshot(lightweight)}"
+        return if (lightweight) "LARGE#$core" else core
+    }
 
     fun currentSnapshotForPersistence(): String = currentSnapshot(lightweight = false)
 
@@ -249,9 +251,12 @@ class RequestTabState(
     fun reanchorSavedSnapshotAfterRename(oldName: String) {
         val sep = '#'
         val prefixWithSep = "$oldName$sep"
+        val largePrefixWithSep = "LARGE#$oldName$sep"
         savedSnapshot = when {
             savedSnapshot.startsWith(prefixWithSep) ->
                 "$name$sep${savedSnapshot.removePrefix(prefixWithSep)}"
+            savedSnapshot.startsWith(largePrefixWithSep) ->
+                "LARGE#$name$sep${savedSnapshot.removePrefix(largePrefixWithSep)}"
             savedSnapshot == oldName ->
                 name
             !isDirty ->
