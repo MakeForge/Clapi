@@ -15,9 +15,23 @@ description: How to download, install, and run Clapi on macOS, Linux, and Window
 
 ### Windows (`x64`)
 
-Download and run the latest NSIS installer, then follow the setup wizard:
+#### WinGet / Microsoft Store (Recommended)
+
+Install Clapi from the Microsoft Store via WinGet (or open [Clapi on the Microsoft Store](https://apps.microsoft.com/detail/9N7ZLTZR3Z0Z)):
 
 <InstallCommand target="windows" />
+
+Updates are delivered automatically through the Microsoft Store, or you can upgrade anytime via WinGet:
+
+```shell
+winget upgrade --name Clapi --exact --source msstore
+```
+
+#### Manual `.exe` Installer
+
+Download and run the latest NSIS installer, then follow the setup wizard:
+
+<InstallCommand target="windows-exe" />
 
 ### Linux (`amd64` / `x86_64`)
 
@@ -74,16 +88,17 @@ If you prefer running Clapi with a system JVM on Linux `x86_64` (requires **JDK 
 | **Linux** | `x86_64` / `amd64` | Ubuntu 20.04+, Fedora 38+, openSUSE, Debian |
 | **Windows** | `x64` | Windows 10 |
 
-Clapi ships as a self-contained desktop application with its own bundled runtime — **no external JDK or JRE installation is required** when using the native installers (`.exe`, `.dmg`, `.deb`, or `.rpm`).
+Clapi ships as a self-contained desktop application with its own bundled runtime — **no external JDK or JRE installation is required** when installing via Microsoft Store / WinGet or the native installers (`.exe`, `.dmg`, `.deb`, or `.rpm`).
 
 ## Release Artifacts
 
-| Platform | Architecture | Format | Filename |
+| Platform | Architecture | Format | Filename / Store ID |
 |---|---|---|---|
-| **Windows** | `x64` | NSIS Installer (`.exe`) | `Clapi-<version>-windows-x64.exe` |
+| **Windows (Microsoft Store / WinGet)** | `x64` | MSIX (Microsoft Store) | `9N7ZLTZR3Z0Z` ([Microsoft Store](https://apps.microsoft.com/detail/9N7ZLTZR3Z0Z)) |
+| **Windows (Direct)** | `x64` | NSIS Installer (`.exe`) | `Clapi-<version>-windows-x64.exe` |
 | **macOS** | Apple Silicon (`arm64`) | Disk Image (`.dmg`) | `Clapi-<version>-macos-arm64.dmg` |
 | **Linux (Debian / Ubuntu)** | `amd64` | Debian Package (`.deb`) | `Clapi-<version>-linux-amd64.deb` |
 | **Linux (Fedora / RHEL / openSUSE)** | `x86_64` | RPM Package (`.rpm`) | `Clapi-<version>-linux-x86_64.rpm` |
 | **Linux (Standalone JAR)** | `x86_64` | Runnable Fat JAR (`.jar`) | `Clapi-<version>-linux-x86_64.jar` |
 
-All release artifacts are published on [GitHub Releases](https://github.com/MakeForge/Clapi/releases/latest). The commands below automatically resolve to the latest published version.
+All GitHub release artifacts are published on [GitHub Releases](https://github.com/MakeForge/Clapi/releases/latest). The commands above automatically resolve to the latest published version.

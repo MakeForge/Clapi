@@ -48,8 +48,14 @@ Clapi ships as a self-contained desktop application (based on Compose Multiplatf
 
 ### Windows (`x64`)
 
-1. Download `Clapi-<version>-windows-x64.exe` from [GitHub Releases](https://github.com/MakeForge/Clapi/releases/latest).
-2. Run the installer and follow the setup wizard.
+- **WinGet / Microsoft Store (Recommended)**:
+  ```powershell
+  winget install --name Clapi --exact --source msstore
+  ```
+  Or install directly from the [Microsoft Store](https://apps.microsoft.com/detail/9N7ZLTZR3Z0Z). Updates are delivered automatically via the Microsoft Store (or with `winget upgrade --name Clapi --exact --source msstore`).
+- **Manual `.exe` Installer**:
+  1. Download `Clapi-<version>-windows-x64.exe` from [GitHub Releases](https://github.com/MakeForge/Clapi/releases/latest).
+  2. Run the installer and follow the setup wizard.
 
 ### Linux (`amd64` / `x86_64`)
 

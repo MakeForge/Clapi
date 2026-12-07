@@ -2,11 +2,18 @@
 import { computed, onMounted, ref } from 'vue';
 import { useLatestRelease } from '../composables/useLatestRelease';
 
-type InstallTarget = 'windows' | 'linux-deb' | 'linux-rpm' | 'macos' | 'macos-dmg' | 'linux-jar';
+type InstallTarget = 'windows' | 'windows-exe' | 'linux-deb' | 'linux-rpm' | 'macos' | 'macos-dmg' | 'linux-jar';
+
+const MICROSOFT_STORE_URL = 'https://apps.microsoft.com/detail/9N7ZLTZR3Z0Z';
 
 interface Token {
   text: string;
   kind?: 'cmd' | 'flag' | 'arg' | 'op' | 'plain';
+}
+
+interface MetaLink {
+  label: string;
+  href: string;
 }
 
 const props = defineProps<{
@@ -31,13 +38,36 @@ const TOKEN_STYLES: Record<NonNullable<Token['kind']>, string> = {
 const spec = computed(() => {
   const r = release.value;
   switch (props.target) {
-    case 'windows':
+    case 'windows': {
+      const tokens: Token[] = [
+        { text: 'winget', kind: 'cmd' },
+        { text: ' install', kind: 'arg' },
+        { text: ' --name', kind: 'flag' },
+        { text: ' Clapi', kind: 'arg' },
+        { text: ' --exact', kind: 'flag' },
+        { text: ' --source', kind: 'flag' },
+        { text: ' msstore', kind: 'arg' },
+      ];
+      return {
+        buttonOnly: false,
+        lang: 'powershell',
+        asset: r.windowsExe,
+        tokens,
+        command: tokens.map((t) => t.text).join(''),
+        metaLink: {
+          label: 'Open in Microsoft Store ↗',
+          href: MICROSOFT_STORE_URL,
+        } as MetaLink,
+      };
+    }
+    case 'windows-exe':
       return {
         buttonOnly: true,
         lang: '',
         asset: r.windowsExe,
         tokens: [] as Token[],
         command: '',
+        metaLink: undefined as MetaLink | undefined,
       };
     case 'linux-deb': {
       const tokens: Token[] = [
@@ -176,6 +206,16 @@ async function copyCommand() {
     </div>
     <div class="install-cmd-meta">
       <a
+        v-if="spec.metaLink"
+        class="install-cmd-direct"
+        :href="spec.metaLink.href"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        {{ spec.metaLink.label }}
+      </a>
+      <a
+        v-else
         class="install-cmd-direct"
         :href="downloadHref"
         :download="release.resolvedFromApi ? '' : undefined"

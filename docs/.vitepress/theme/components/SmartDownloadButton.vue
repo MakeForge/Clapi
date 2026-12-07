@@ -6,6 +6,7 @@ import { useLatestRelease } from '../composables/useLatestRelease';
 type DetectedOs = 'windows' | 'macos' | 'linux' | 'other';
 type DetectedLinuxDistro = 'deb' | 'rpm' | 'unknown';
 
+const WINGET_INSTALL_COMMAND = 'winget install --name Clapi --exact --source msstore';
 const HOMEBREW_INSTALL_COMMAND = 'brew install --cask makeforge/tap/clapi';
 
 interface DownloadOption {
@@ -65,17 +66,17 @@ function detectLinuxDistro(): DetectedLinuxDistro {
 
 const primaryConfig = computed(() => {
   const r = release.value;
-  if (detectedOs.value === 'windows' && r.resolvedFromApi) {
+  if (detectedOs.value === 'windows') {
     return {
-      title: `Download ${r.windowsExe.name} (${r.tagName})`,
-      href: r.windowsExe.url,
-      opensMenu: false,
-      isDirect: true,
+      title: 'Install via WinGet (Microsoft Store)',
+      href: withBase('/quickstart/installation#windows-x64'),
+      opensMenu: true,
+      isDirect: false,
     };
   }
   if (detectedOs.value === 'macos') {
     return {
-      title: 'Install via Homebrew (recommended) or download arm64 .dmg',
+      title: 'Install via Homebrew',
       href: withBase('/quickstart/installation#macos-apple-silicon-arm64'),
       opensMenu: true,
       isDirect: false,
@@ -83,7 +84,7 @@ const primaryConfig = computed(() => {
   }
   if (detectedOs.value === 'linux') {
     return {
-      title: 'Choose Linux package (.deb, .rpm, or .jar)',
+      title: 'Choose Linux package (.deb or .rpm)',
       href: r.releaseUrl,
       opensMenu: true,
       isDirect: false,
@@ -104,12 +105,13 @@ const allOptions = computed<DownloadOption[]>(() => {
   const distro = detectedLinuxDistro.value;
   const items: DownloadOption[] = [
     {
-      id: 'windows',
+      id: 'windows-winget',
       os: 'windows',
-      label: 'Windows (x64)',
-      detail: '.exe NSIS installer',
-      href: direct ? r.windowsExe.url : r.releaseUrl,
-      isDirect: direct,
+      label: 'Windows — WinGet (Microsoft Store)',
+      detail: WINGET_INSTALL_COMMAND,
+      href: withBase('/quickstart/installation#windows-x64'),
+      isDirect: false,
+      copyCommand: WINGET_INSTALL_COMMAND,
       recommended: detectedOs.value === 'windows',
     },
     {
@@ -121,14 +123,6 @@ const allOptions = computed<DownloadOption[]>(() => {
       isDirect: false,
       copyCommand: HOMEBREW_INSTALL_COMMAND,
       recommended: detectedOs.value === 'macos',
-    },
-    {
-      id: 'macos-dmg',
-      os: 'macos',
-      label: 'macOS — Disk Image (Apple Silicon)',
-      detail: 'arm64 .dmg',
-      href: direct ? r.macosDmg.url : r.releaseUrl,
-      isDirect: direct,
     },
     {
       id: 'linux-deb',
@@ -147,14 +141,6 @@ const allOptions = computed<DownloadOption[]>(() => {
       href: direct ? r.linuxRpm.url : r.releaseUrl,
       isDirect: direct,
       recommended: isLinux && (distro === 'rpm' || distro === 'unknown'),
-    },
-    {
-      id: 'linux-jar',
-      os: 'linux',
-      label: 'Linux — Standalone JAR',
-      detail: 'x86_64 .jar (JDK 25+)',
-      href: direct ? r.linuxJar.url : r.releaseUrl,
-      isDirect: direct,
     },
   ];
 
@@ -321,7 +307,7 @@ onBeforeUnmount(() => {
         role="menuitem"
         @click="closeMenu"
       >
-        Installation Guide
+        Show all Installation Options
       </a>
       <a
         class="smart-download-footer-link"
@@ -407,7 +393,8 @@ onBeforeUnmount(() => {
   position: absolute;
   top: calc(100% + 8px);
   left: 0;
-  min-width: 312px;
+  min-width: 380px;
+  max-width: min(420px, calc(100vw - 24px));
   padding: 8px;
   border-radius: 12px;
   border: 1px solid var(--vp-c-divider);
