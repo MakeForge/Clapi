@@ -14,7 +14,7 @@ swagger-parser = "2.1.48"
 grpc = "1.85.1"
 protobuf = "4.36.2"
 protoc-jar = "3.11.4"
-ksafe = "3.3.0"
+ksafe = "3.3.2"
 keepassxc-proxy-access = "1.2.9" # higher versions require java >=21
 json = "20260719"
 guava = "33.7.2-android"
