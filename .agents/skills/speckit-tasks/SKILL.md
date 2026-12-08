@@ -80,6 +80,7 @@ You **MUST** consider the user input before proceeding (if not empty).
    - Phase 3+: One phase per user story (in priority order from spec.md)
    - Each phase includes: story goal, independent test criteria, tests (if requested), implementation tasks
    - Final Phase: Polish & cross-cutting concerns:
+     - Conditionally include `:mcp-server` tasks (here or in the relevant user story phase) **only** when `plan.md` identifies warranted MCP Server impact (or, if `plan.md` omits an MCP Server Impact section, when the feature alters models, protocols, auth, secrets, or capabilities exposed by `:mcp-server`, or warrants useful new tools/resources/prompts) — include tests in `mcp-server/` and matching `docs/automation/mcp-server/` updates when tools/resources change; omit completely for UI-only or internal changes with no MCP surface
      - Conditionally include targeted `docs/` update/extension/addition tasks **only** when `plan.md` identifies warranted `docs/` impact (or, if `plan.md` omits a Documentation Impact section, when the feature clearly fits the current `docs/` scope in `docs/.vitepress/config.mts`); omit `docs/` tasks completely for tiny changes, minor UI tweaks, bug fixes, or small feature additions
      - MUST include a final task to update `CHANGELOG.md` — and `gradle.properties` `appVersion` if starting a new unreleased SemVer version — per the **Changelog & Versioning Policy** in `AGENTS.md`
    - All tasks must follow the strict checklist format (see Task Generation Rules below)
@@ -209,12 +210,14 @@ Every task MUST strictly follow this format:
   - Within each story: Tests (if requested) → Models → Services → Endpoints → Integration
   - Each phase should be a complete, independently testable increment
 - **Final Phase**: Polish & Cross-Cutting Concerns
+  - **Conditional `:mcp-server` task(s)**: Only include task(s) to adjust existing `:mcp-server` tools, `clapi://` resources, prompts, or `SecretSanitizer` rules — or to add useful new tools/resources/prompts with tests in `mcp-server/` (and update `docs/automation/mcp-server/`) — when `plan.md` identifies warranted MCP Server impact. Omit boilerplate `:mcp-server` tasks for UI-only changes or internal refactors with no MCP surface.
   - **Conditional `docs/` task(s)**: Only include task(s) to update, extend, or add specific `docs/` pages (and `docs/.vitepress/config.mts` if adding a new page) when `plan.md` identifies warranted documentation impact fitting the current `docs/` scope. Do NOT emit boilerplate `docs/` tasks for small feature additions, minor UI polish, bug fixes, or internal changes.
   - MUST end with an explicit task to update `CHANGELOG.md` (one short, user-facing sentence ≤ 25 words under `### New Features` or `### Fixes` plus a GitHub issue link if one exists, creating a new SemVer-bumped `## [X.Y.Z] - TBD` section if the latest version is already released/tagged `v*`, and keeping `gradle.properties` `appVersion` in sync per `AGENTS.md`)
 
 ## Done When
 
 - [ ] tasks.md generated with all phases, task IDs, and file paths
+- [ ] Warranted `:mcp-server` tool/resource/sanitization tasks included when identified by `plan.md` (omitted when no MCP surface is affected)
 - [ ] Final Polish phase includes targeted `docs/` tasks only when warranted by `plan.md` / current `docs/` scope (omitted otherwise)
 - [ ] Final Polish phase includes the mandatory `CHANGELOG.md` / `gradle.properties` update task
 - [ ] Extension hooks dispatched or skipped according to the rules in Mandatory Post-Execution Hooks above

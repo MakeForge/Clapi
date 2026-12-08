@@ -103,6 +103,22 @@ ios/ or android/
 **Structure Decision**: [Document the selected structure and reference the real
 directories captured above]
 
+### MCP Server Impact (`:mcp-server`)
+
+<!--
+  Evaluate against `mcp-server/` and `docs/automation/mcp-server/`.
+  List required adjustments when the feature changes models, protocols, auth,
+  variables/environments, execution/history, mock servers, Git sync, import/export,
+  or other workspace capabilities exposed by `:mcp-server` — or when adding new
+  `clapi_*` tools, `clapi://` resources, or prompts is genuinely useful to AI agents.
+  Preserve `SecretSanitizer` masking, loopback-only binding, and `confirm: true`
+  on destructive tools.
+  Default to `None` for UI-only tweaks or internal changes with no MCP surface.
+-->
+
+- **Impact**: [None — `<brief rationale>` | Adjust existing tools/resources | Add new tools/resources/prompts]
+- **Changes**: [Exact tools (`clapi_*`), resources (`clapi://...`), prompts, or `SecretSanitizer` rules to adjust/add, plus matching `docs/automation/mcp-server/` updates; omit or remove if Impact is None]
+
 ### Documentation Impact (`docs/`)
 
 <!--

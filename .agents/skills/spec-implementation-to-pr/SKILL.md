@@ -104,9 +104,10 @@ Check:
 3. Important architecture and design decisions are respected.
 4. Error handling and validation are implemented.
 5. Relevant tests exist.
-6. Documentation in `docs/` is evaluated against the current `docs/` scope (`docs/.vitepress/config.mts`) and updated, extended, or added if warranted by `plan.md` or substantive user-facing changes (and intentionally left unchanged for minor tweaks, bug fixes, or small additions that do not fit the docs scope).
-7. `CHANGELOG.md` is updated with one short, user-facing sentence (≤ 25 words, plus a clickable GitHub issue link if one exists) under the active unreleased `## [X.Y.Z] - TBD` section, and `appVersion` in `gradle.properties` matches (creating a new SemVer-bumped `TBD` section and updating `appVersion` if the previous version is already released/tagged `v*`, per `AGENTS.md`).
-8. No unrelated changes have been included.
+6. Clapi's MCP Server (`:mcp-server`) is evaluated against the changes: affected tools, `clapi://` resources, prompts, and `SecretSanitizer` rules are adjusted, useful new tools/resources are added where warranted by `plan.md` or substantive workspace/protocol changes (with tests and `docs/automation/mcp-server/` updates), and `:mcp-server` is intentionally left unchanged for UI-only or internal changes with no MCP surface.
+7. Documentation in `docs/` is evaluated against the current `docs/` scope (`docs/.vitepress/config.mts`) and updated, extended, or added if warranted by `plan.md` or substantive user-facing changes (and intentionally left unchanged for minor tweaks, bug fixes, or small additions that do not fit the docs scope).
+8. `CHANGELOG.md` is updated with one short, user-facing sentence (≤ 25 words, plus a clickable GitHub issue link if one exists) under the active unreleased `## [X.Y.Z] - TBD` section, and `appVersion` in `gradle.properties` matches (creating a new SemVer-bumped `TBD` section and updating `appVersion` if the previous version is already released/tagged `v*`, per `AGENTS.md`).
+9. No unrelated changes have been included.
 
 Inspect task completion claims against actual code.
 

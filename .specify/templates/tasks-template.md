@@ -151,6 +151,7 @@ Examples of foundational tasks (adjust based on your project):
 
 **Purpose**: Improvements that affect multiple user stories
 
+- [ ] TXXX (OPTIONAL — only if warranted by plan.md MCP Server Impact; omit when no MCP surface is affected) Adjust existing `:mcp-server` tools/resources/prompts/SecretSanitizer rules and/or add useful new MCP tools/resources with tests in mcp-server/ (and update docs/automation/mcp-server/ when changed)
 - [ ] TXXX [P] (OPTIONAL — only if warranted by plan.md Documentation Impact and current docs/ scope; omit for minor/small changes) Update/extend/add targeted documentation page(s) in docs/ (and docs/.vitepress/config.mts if adding a new page)
 - [ ] TXXX Code cleanup and refactoring
 - [ ] TXXX Performance optimization across all stories

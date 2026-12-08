@@ -176,6 +176,9 @@ You **MUST** consider the user input before proceeding (if not empty).
    - Check that implemented features match the original specification
    - Validate that tests pass and coverage meets requirements
    - Confirm the implementation follows the technical plan
+   - **MCP Server evaluation (conditional)**:
+     - Verify any `:mcp-server` tasks planned in `tasks.md` / `plan.md` are completed and tested, preserving `SecretSanitizer` masking, loopback-only binding, and `confirm: true` on destructive tools.
+     - If no `:mcp-server` tasks were planned, briefly verify against `mcp-server/` that the implemented changes did not break or drift from existing MCP tools, `clapi://` resources, prompts, or `SecretSanitizer` coverage (and consider adjusting/adding tools or resources if clearly warranted and useful). Leave `:mcp-server` untouched for UI-only or internal changes with no MCP surface.
    - **Documentation evaluation (conditional)**:
      - Verify any `docs/` tasks planned in `tasks.md` / `plan.md` are completed (including `docs/.vitepress/config.mts` nav/sidebar updates if a new page was added).
      - If no `docs/` tasks were planned, briefly evaluate against `docs/.vitepress/config.mts` whether the implemented changes made an existing `docs/` page inaccurate or introduced a substantial user-facing capability that fits the current `docs/` scope. Only update, extend, or add `docs/` pages if clearly warranted — leave `docs/` untouched for tiny changes, minor UI tweaks/polish, bug fixes, or small feature additions.
@@ -229,6 +232,7 @@ Report final status with summary of completed work.
 
 - [ ] All tasks in tasks.md completed and marked `[X]`
 - [ ] Implementation validated against specification, plan, and test coverage
+- [ ] MCP Server impact evaluated against `:mcp-server`; warranted tool/resource/sanitization updates completed and tested (or skipped when no MCP surface is affected)
 - [ ] Documentation impact evaluated against current `docs/` scope; warranted `docs/` updates completed (or skipped when out of scope)
 - [ ] `CHANGELOG.md` (and `gradle.properties` `appVersion` if needed) updated per `AGENTS.md`
 - [ ] Extension hooks dispatched or skipped according to the rules in Mandatory Post-Execution Hooks above
