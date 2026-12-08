@@ -5,6 +5,16 @@ All notable changes to Clapi are documented here.
 
 ---
 
+## [1.1.1] - TBD
+
+### New Features
+
+### Fixes
+
+- **Full-Journey Desktop UX E2E Tests**: Added end-to-end UI tests covering collection, folder, request, external secret manager setup, live execution, redaction, and reload persistence.
+
+---
+
 ## [1.1.0] - 2026-12-06
 
 ### New Features
