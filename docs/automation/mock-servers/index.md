@@ -25,6 +25,12 @@ Clapi includes built-in **Local Mock Servers** for **HTTP**, **GraphQL**, and **
 
 ## Quickstart
 
+::: tip Best Practice: Let LLM Agents Manage Mock Servers via MCP
+The fastest way to work with Clapi's mock servers is to leverage Clapi's built-in **[MCP Server](/automation/mcp-server/)** so your AI coding assistant or LLM agent can create, patch, hot-reload, and inspect mock servers for you automatically—see the [Mock Server MCP Tools](/automation/mcp-server/tools#mock-servers-http-graphql-grpc) to get started.
+:::
+
+To create and run a mock server manually in the Desktop UI:
+
 1. Open the **Mock Servers** section in Clapi's left sidebar, click **`+` (New Mock Server)**, and pick **HTTP Mock Server**, **GraphQL Mock Server**, or **gRPC Mock Server**.
 2. Clapi opens a starter `clapiMock: "1.0.0"` YAML definition in the split-pane **Mock Server Editor** with syntax highlighting and live schema validation.
 3. Click **Start** in the editor toolbar (or the play icon next to the mock server in the sidebar).
