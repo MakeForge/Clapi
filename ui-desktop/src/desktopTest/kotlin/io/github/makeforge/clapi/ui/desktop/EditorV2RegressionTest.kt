@@ -30,6 +30,9 @@ import kotlin.test.assertTrue
  */
 class EditorV2RegressionTest {
 
+    @get:Rule(order = Int.MIN_VALUE)
+    val mainDispatcherRule = MainDispatcherRule()
+
     @get:Rule
     val composeRule = createComposeRule()
 

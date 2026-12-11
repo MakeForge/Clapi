@@ -56,8 +56,31 @@ class McpServerAsyncLoggingIntegrationTest {
             session,
         )
 
-        // Allow Tinylog's async writing thread to dispatch to both file writers and UI writer
-        Thread.sleep(400)
+        // Wait for Tinylog's async writing thread (which may still be draining prior tests' logs)
+        // to dispatch to both file writers and the UI writer.
+        val effectiveLogDir = File(System.getProperty("clapi.log.dir") ?: logDir.absolutePath)
+        val deadlineNanos = System.nanoTime() + 5_000_000_000L
+        while (System.nanoTime() < deadlineNanos) {
+            ClapiRollingFileWriter.flushCurrent()
+            UiLogDispatcher.drainQueue()
+            val uiReady =
+                diagnostics.mcpServerLogs.any { it.message.contains(mcpMarker) } &&
+                    diagnostics.mcpServerLogs.any { it.message.contains("initialize client=TestClient@1.0") } &&
+                    diagnostics.mcpServerLogs.any { it.message.contains("tools/call clapi_list_tree -> OK") } &&
+                    diagnostics.consoleLogs.any { it.message.contains(appMarker) }
+            val mcpText = (effectiveLogDir.listFiles { _, name -> name.startsWith("mcp-server") } ?: emptyArray())
+                .joinToString("\n") { runCatching { it.readText() }.getOrDefault("") }
+            val appText = (effectiveLogDir.listFiles { _, name -> name.startsWith("clapi") } ?: emptyArray())
+                .joinToString("\n") { runCatching { it.readText() }.getOrDefault("") }
+            if (uiReady &&
+                mcpText.contains(mcpMarker) &&
+                mcpText.contains("tools/call clapi_list_tree -> OK") &&
+                appText.contains(appMarker)
+            ) {
+                break
+            }
+            Thread.sleep(25)
+        }
         ClapiRollingFileWriter.flushCurrent()
         UiLogDispatcher.drainQueue()
 
@@ -88,7 +111,6 @@ class McpServerAsyncLoggingIntegrationTest {
         )
 
         // 2. Async file routing isolation: mcp-server.log gets MCP logs; clapi.log gets general app logs
-        val effectiveLogDir = File(System.getProperty("clapi.log.dir") ?: logDir.absolutePath)
         val mcpLogFiles = effectiveLogDir.listFiles { _, name -> name.startsWith("mcp-server") } ?: emptyArray()
         val appLogFiles = effectiveLogDir.listFiles { _, name -> name.startsWith("clapi") } ?: emptyArray()
 

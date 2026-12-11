@@ -81,7 +81,19 @@ jobs:
 
       - name: Start Docker Compose test services
         if: steps.check_release.outputs.skip != 'true'
-        run: ./gradlew :qa-tests:dockerComposeUp --no-daemon --stacktrace
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            echo "Starting Docker Compose test services (attempt ${attempt}/3)..."
+            if ./gradlew :qa-tests:dockerComposeUp --no-daemon --stacktrace; then
+              exit 0
+            fi
+            if [ "${attempt}" -lt 3 ]; then
+              echo "dockerComposeUp failed (attempt ${attempt}/3); retrying in 15s..."
+              sleep 15
+            fi
+          done
+          exit 1
 
       - name: Run full 10-module test suite
         if: steps.check_release.outputs.skip != 'true'

@@ -206,7 +206,6 @@ class KtorHttpMockServerHost(
             val corsHeaders = HttpMockRouter.buildCorsHeaders(table.cors, emptyList(), isPreflight = true)
             corsHeaders.forEach { h -> call.response.header(h.name, h.value) }
             val statusCode = HttpStatusCode.NoContent
-            call.respondText(text = "", status = statusCode)
             val durationMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNanos).coerceAtLeast(0L)
             trafficBuffer.record(
                 MockTrafficEntry(
@@ -228,6 +227,7 @@ class KtorHttpMockServerHost(
                     durationMs = durationMs,
                 )
             )
+            call.respondText(text = "", status = statusCode)
             return
         }
 
@@ -236,11 +236,6 @@ class KtorHttpMockServerHost(
             corsHeaders.forEach { h -> call.response.header(h.name, h.value) }
             val body404 = HttpMockRouter.buildUnmatchedJsonBody(method, reqPath)
             val resHeaders = corsHeaders + MockHeader(HttpHeaders.ContentType, ContentType.Application.Json.toString())
-            call.respondText(
-                text = body404,
-                contentType = ContentType.Application.Json,
-                status = HttpStatusCode.NotFound,
-            )
             val durationMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNanos).coerceAtLeast(0L)
             trafficBuffer.record(
                 MockTrafficEntry(
@@ -261,6 +256,11 @@ class KtorHttpMockServerHost(
                     responseBodyPreview = body404,
                     durationMs = durationMs,
                 )
+            )
+            call.respondText(
+                text = body404,
+                contentType = ContentType.Application.Json,
+                status = HttpStatusCode.NotFound,
             )
             return
         }
@@ -311,12 +311,6 @@ class KtorHttpMockServerHost(
         }
 
         val responseBodyToSend = if (method == "HEAD") "" else rendered.body
-        call.respondText(
-            text = responseBodyToSend,
-            contentType = effectiveContentType,
-            status = effectiveStatus,
-        )
-
         val loggedHeaders = if (explicitContentTypeHeader != null) {
             allResponseHeaders
         } else {
@@ -343,6 +337,11 @@ class KtorHttpMockServerHost(
                 durationMs = durationMs,
                 warnings = rendered.warnings,
             )
+        )
+        call.respondText(
+            text = responseBodyToSend,
+            contentType = effectiveContentType,
+            status = effectiveStatus,
         )
     }
 }

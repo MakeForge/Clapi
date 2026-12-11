@@ -37,13 +37,17 @@ class CrashHandlerIntegrationTest {
 
         // Invoke the handler directly to simulate an unhandled thread exception
         handler.uncaughtException(dummyThread, exception)
-        Thread.sleep(300)
-        ClapiRollingFileWriter.flushCurrent()
-
         val effectiveLogDir = File(System.getProperty("clapi.log.dir") ?: logDir.absolutePath)
-        val logFiles = effectiveLogDir.listFiles { _, name -> name.startsWith("clapi") } ?: emptyArray()
-        val foundException = logFiles.any { file ->
-            runCatching { file.readText().contains(marker) }.getOrDefault(false)
+        var foundException = false
+        val deadlineNanos = System.nanoTime() + 5_000_000_000L
+        while (System.nanoTime() < deadlineNanos) {
+            ClapiRollingFileWriter.flushCurrent()
+            val logFiles = effectiveLogDir.listFiles { _, name -> name.startsWith("clapi") } ?: emptyArray()
+            foundException = logFiles.any { file ->
+                runCatching { file.readText().contains(marker) }.getOrDefault(false)
+            }
+            if (foundException) break
+            Thread.sleep(25)
         }
         assertTrue(foundException, "Uncaught exception marker should be recorded in persistent log file")
     }

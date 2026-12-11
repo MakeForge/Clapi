@@ -32,17 +32,21 @@ class LogFileRollingIntegrationTest {
         val uniqueMarker = "TEST_LOG_ENTRY_" + System.currentTimeMillis()
         logger.info { uniqueMarker }
 
-        // Allow async writing thread to flush to disk
-        Thread.sleep(300)
-        ClapiRollingFileWriter.flushCurrent()
-
+        // Allow async writing thread to flush to disk (bounded wait in case prior tests queued logs)
         val effectiveLogDir = File(System.getProperty("clapi.log.dir") ?: logDir.absolutePath)
-        val logFiles = effectiveLogDir.listFiles { _, name -> name.startsWith("clapi") } ?: emptyArray()
-        assertTrue(logFiles.isNotEmpty(), "At least one clapi log file should exist in $effectiveLogDir")
-
-        val foundMarker = logFiles.any { file ->
-            runCatching { file.readText().contains(uniqueMarker) }.getOrDefault(false)
+        var logFiles: Array<File> = emptyArray()
+        var foundMarker = false
+        val deadlineNanos = System.nanoTime() + 5_000_000_000L
+        while (System.nanoTime() < deadlineNanos) {
+            ClapiRollingFileWriter.flushCurrent()
+            logFiles = effectiveLogDir.listFiles { _, name -> name.startsWith("clapi") } ?: emptyArray()
+            foundMarker = logFiles.any { file ->
+                runCatching { file.readText().contains(uniqueMarker) }.getOrDefault(false)
+            }
+            if (foundMarker) break
+            Thread.sleep(25)
         }
+        assertTrue(logFiles.isNotEmpty(), "At least one clapi log file should exist in $effectiveLogDir")
         assertTrue(foundMarker, "Expected log message with marker $uniqueMarker to be found in log files")
     }
 }

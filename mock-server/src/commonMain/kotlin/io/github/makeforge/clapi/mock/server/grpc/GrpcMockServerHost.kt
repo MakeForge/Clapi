@@ -234,7 +234,6 @@ class GrpcMockServerHost(
 
         if (matched == null) {
             val msg = "No mock configured for gRPC method '$fullMethodName'"
-            responseObserver.onError(Status.UNIMPLEMENTED.withDescription(msg).asRuntimeException())
             recordTraffic(
                 fullMethodName = fullMethodName,
                 reqMeta = metaList,
@@ -249,6 +248,7 @@ class GrpcMockServerHost(
                 startNanos = startNanos,
                 warnings = emptyList(),
             )
+            responseObserver.onError(Status.UNIMPLEMENTED.withDescription(msg).asRuntimeException())
             return
         }
 
@@ -298,7 +298,6 @@ class GrpcMockServerHost(
             val status = Status.fromCode(statusCode).let { st ->
                 if (!renderedStatusMsg.isNullOrBlank()) st.withDescription(renderedStatusMsg) else st
             }
-            responseObserver.onError(status.asRuntimeException(trailersMetadata))
             recordTraffic(
                 fullMethodName = fullMethodName,
                 reqMeta = metaList,
@@ -313,6 +312,7 @@ class GrpcMockServerHost(
                 startNanos = startNanos,
                 warnings = warnings.distinct(),
             )
+            responseObserver.onError(status.asRuntimeException(trailersMetadata))
             return
         }
 
@@ -333,7 +333,6 @@ class GrpcMockServerHost(
         } catch (e: InvalidProtocolBufferException) {
             val errMsg = "Mock response JSON does not match protobuf type '${protoMethod.outputType.fullName}': ${e.message}"
             warnings.add(errMsg)
-            responseObserver.onError(Status.INTERNAL.withDescription(errMsg).asRuntimeException())
             recordTraffic(
                 fullMethodName = fullMethodName,
                 reqMeta = metaList,
@@ -348,13 +347,11 @@ class GrpcMockServerHost(
                 startNanos = startNanos,
                 warnings = warnings.distinct(),
             )
+            responseObserver.onError(Status.INTERNAL.withDescription(errMsg).asRuntimeException())
             return
         }
 
         val responseMessage = outputBuilder.build()
-        responseObserver.onNext(responseMessage)
-        responseObserver.onCompleted()
-
         recordTraffic(
             fullMethodName = fullMethodName,
             reqMeta = metaList,
@@ -369,6 +366,8 @@ class GrpcMockServerHost(
             startNanos = startNanos,
             warnings = warnings.distinct(),
         )
+        responseObserver.onNext(responseMessage)
+        responseObserver.onCompleted()
     }
 
     private fun createUnimplementedFallbackDefinition(
@@ -386,7 +385,6 @@ class GrpcMockServerHost(
             val incomingMeta = INCOMING_METADATA_KEY.get() ?: Metadata()
             val (metaList, _) = extractAsciiMetadata(incomingMeta)
             val msg = "Unimplemented gRPC method '$fullMethodName' (not defined in loaded .proto schemas)"
-            responseObserver.onError(Status.UNIMPLEMENTED.withDescription(msg).asRuntimeException())
             recordTraffic(
                 fullMethodName = fullMethodName,
                 reqMeta = metaList,
@@ -401,6 +399,7 @@ class GrpcMockServerHost(
                 startNanos = startNanos,
                 warnings = emptyList(),
             )
+            responseObserver.onError(Status.UNIMPLEMENTED.withDescription(msg).asRuntimeException())
         }
         return ServerMethodDefinition.create(descriptor, handler)
     }

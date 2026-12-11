@@ -175,7 +175,6 @@ class KtorGraphQlMockServerHost(
 
         if (rawPath != table.endpoint) {
             val errJson = buildErrorEnvelope("GraphQL endpoint is '${table.endpoint}', received '$rawPath'.").toString()
-            call.respondText(errJson, ContentType.Application.Json, HttpStatusCode.NotFound)
             recordTraffic(
                 method = httpMethod,
                 path = rawPath,
@@ -193,6 +192,7 @@ class KtorGraphQlMockServerHost(
                 clientAddr = clientAddr,
                 warnings = emptyList(),
             )
+            call.respondText(errJson, ContentType.Application.Json, HttpStatusCode.NotFound)
             return
         }
 
@@ -200,7 +200,6 @@ class KtorGraphQlMockServerHost(
         val (ops, isBatch, parseError, rawIncomingBody) = extractIncomingOperations(call)
         if (parseError != null) {
             val errJson = buildErrorEnvelope(parseError).toString()
-            call.respondText(errJson, ContentType.Application.Json, HttpStatusCode.BadRequest)
             recordTraffic(
                 method = httpMethod,
                 path = rawPath,
@@ -218,6 +217,7 @@ class KtorGraphQlMockServerHost(
                 clientAddr = clientAddr,
                 warnings = listOf(parseError),
             )
+            call.respondText(errJson, ContentType.Application.Json, HttpStatusCode.BadRequest)
             return
         }
 
@@ -249,12 +249,6 @@ class KtorGraphQlMockServerHost(
         } else {
             evaluatedResults.first().envelope.toString()
         }
-        call.respondText(
-            text = responseBody,
-            contentType = ContentType.Application.Json,
-            status = HttpStatusCode.fromValue(responseStatus),
-        )
-
         val finalHeaders = listOf(MockHeader("Content-Type", "application/json")) + mergedHeaders.values
         evaluatedResults.forEach { res ->
             recordTraffic(
@@ -275,6 +269,11 @@ class KtorGraphQlMockServerHost(
                 warnings = res.warnings,
             )
         }
+        call.respondText(
+            text = responseBody,
+            contentType = ContentType.Application.Json,
+            status = HttpStatusCode.fromValue(responseStatus),
+        )
     }
 
     private data class ExtractedOps(

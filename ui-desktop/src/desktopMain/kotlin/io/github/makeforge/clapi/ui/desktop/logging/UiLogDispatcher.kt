@@ -11,31 +11,42 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.tinylog.Level
 import org.tinylog.core.LogEntry
-import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 object UiLogDispatcher {
     @Volatile
     private var diagnosticsState: DiagnosticsLogState? = null
-    private val pendingQueue = ConcurrentLinkedQueue<ConsoleEntry>()
-    private val pendingMcpQueue = ConcurrentLinkedQueue<ConsoleEntry>()
+    private val queueLock = ReentrantLock()
+    private val drainLock = ReentrantLock()
+    private val pendingQueue = ArrayDeque<ConsoleEntry>()
+    private val pendingMcpQueue = ArrayDeque<ConsoleEntry>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    @Volatile
-    private var isFlushScheduled = false
+    private val isFlushScheduled = AtomicBoolean(false)
 
     fun bind(state: DiagnosticsLogState) {
-        diagnosticsState = state
-        drainQueue()
+        drainLock.withLock {
+            diagnosticsState = state
+            drainQueueLocked(state)
+        }
     }
 
     fun clear() {
-        pendingQueue.clear()
-        pendingMcpQueue.clear()
+        queueLock.withLock {
+            pendingQueue.clear()
+            pendingMcpQueue.clear()
+        }
     }
 
     fun unbind() {
-        diagnosticsState = null
-        pendingQueue.clear()
-        pendingMcpQueue.clear()
+        drainLock.withLock {
+            diagnosticsState = null
+            queueLock.withLock {
+                pendingQueue.clear()
+                pendingMcpQueue.clear()
+            }
+        }
     }
 
     fun dispatch(logEntry: LogEntry) {
@@ -57,9 +68,11 @@ object UiLogDispatcher {
                 level = level,
                 timestamp = timestamp,
             )
-            pendingMcpQueue.add(entry)
-            while (pendingMcpQueue.size > DiagnosticsLogState.MAX_MCP_SERVER_LOGS) {
-                pendingMcpQueue.poll()
+            queueLock.withLock {
+                pendingMcpQueue.addLast(entry)
+                while (pendingMcpQueue.size > DiagnosticsLogState.MAX_MCP_SERVER_LOGS) {
+                    pendingMcpQueue.removeFirst()
+                }
             }
         } else {
             val prefix = logEntry.className?.substringAfterLast('.') ?: "App"
@@ -68,9 +81,11 @@ object UiLogDispatcher {
                 level = level,
                 timestamp = timestamp,
             )
-            pendingQueue.add(entry)
-            while (pendingQueue.size > DiagnosticsLogState.MAX_CONSOLE_LOGS) {
-                pendingQueue.poll()
+            queueLock.withLock {
+                pendingQueue.addLast(entry)
+                while (pendingQueue.size > DiagnosticsLogState.MAX_CONSOLE_LOGS) {
+                    pendingQueue.removeFirst()
+                }
             }
         }
 
@@ -80,30 +95,38 @@ object UiLogDispatcher {
     }
 
     private fun scheduleBatchDrain() {
-        if (isFlushScheduled) return
-        isFlushScheduled = true
+        if (!isFlushScheduled.compareAndSet(false, true)) return
         scope.launch {
             delay(50)
-            isFlushScheduled = false
+            isFlushScheduled.set(false)
             drainQueue()
         }
     }
 
     fun drainQueue() {
-        val state = diagnosticsState ?: return
-        val batch = mutableListOf<ConsoleEntry>()
-        while (true) {
-            val entry = pendingQueue.poll() ?: break
-            batch.add(entry)
+        drainLock.withLock {
+            val state = diagnosticsState ?: return
+            drainQueueLocked(state)
+        }
+    }
+
+    private fun drainQueueLocked(state: DiagnosticsLogState) {
+        val batch: List<ConsoleEntry>
+        val mcpBatch: List<ConsoleEntry>
+        queueLock.withLock {
+            batch = if (pendingQueue.isEmpty()) {
+                emptyList()
+            } else {
+                ArrayList(pendingQueue).also { pendingQueue.clear() }
+            }
+            mcpBatch = if (pendingMcpQueue.isEmpty()) {
+                emptyList()
+            } else {
+                ArrayList(pendingMcpQueue).also { pendingMcpQueue.clear() }
+            }
         }
         if (batch.isNotEmpty()) {
             state.appendBatch(batch)
-        }
-
-        val mcpBatch = mutableListOf<ConsoleEntry>()
-        while (true) {
-            val entry = pendingMcpQueue.poll() ?: break
-            mcpBatch.add(entry)
         }
         if (mcpBatch.isNotEmpty()) {
             state.appendMcpBatch(mcpBatch)
@@ -111,7 +134,9 @@ object UiLogDispatcher {
     }
 
     fun flush() {
-        drainQueue()
+        if (diagnosticsState != null) {
+            scheduleBatchDrain()
+        }
     }
 
     fun close() {

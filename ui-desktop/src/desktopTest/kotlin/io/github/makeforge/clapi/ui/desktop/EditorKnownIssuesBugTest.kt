@@ -75,6 +75,9 @@ import kotlin.test.fail
 
 class EditorVerticalScrollBugTest {
 
+    @get:Rule(order = Int.MIN_VALUE)
+    val mainDispatcherRule = MainDispatcherRule()
+
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -239,6 +242,9 @@ class EditorVerticalScrollBugTest {
 // ─────────────────────────────────────────────────────────────────────────────
 
 class EditorFoldGuideLineBugTest {
+
+    @get:Rule(order = Int.MIN_VALUE)
+    val mainDispatcherRule = MainDispatcherRule()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -407,6 +413,9 @@ class EditorFoldGuideLineBugTest {
 // ─────────────────────────────────────────────────────────────────────────────
 
 class EditorSelectionAndCopyBugTest {
+
+    @get:Rule(order = Int.MIN_VALUE)
+    val mainDispatcherRule = MainDispatcherRule()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -685,6 +694,9 @@ class EditorSelectionAndCopyBugTest {
 // ─────────────────────────────────────────────────────────────────────────────
 
 class EditorLineNumberAlignmentBugTest {
+
+    @get:Rule(order = Int.MIN_VALUE)
+    val mainDispatcherRule = MainDispatcherRule()
 
     @get:Rule
     val composeRule = createComposeRule()
