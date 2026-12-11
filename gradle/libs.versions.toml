@@ -27,7 +27,7 @@ compose-ui-tooling-preview = "1.13.0"
 tinylog = "2.8.1"
 slf4j = "2.0.20"
 kotlin-logging = "8.0.7"
-nucleus = "3.0.2"
+nucleus = "3.0.4"
 filekit = "0.17.1"
 amqp-client = "5.37.1"
 
