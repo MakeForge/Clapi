@@ -42,9 +42,9 @@ When an active collection is linked to a Git repository:
   max-width="620px"
 />
 
-1. **Changed Files Review**: Inspect modified requests, newly added endpoints, and changed `.proto` definitions.
-2. **Commit Message**: Enter a descriptive commit message (e.g. `feat(users): add user profile endpoint`).
-3. **Commit**: Commits changes locally to the active Git branch.
-4. **Push**: Pushes local commits to the upstream remote repository.
-5. **Pull**: Fetches and merges incoming changes from teammates.
-6. **Branch Switching**: Switch branches directly from the branch dropdown.
+1. **Changed Files Review & File Diff**: Inspect modified requests, newly added endpoints, and changed `.proto` definitions. Click the **View diff** icon on any changed file to open a read-only unified diff viewer.
+2. **Pending Local Commits**: After committing locally, both the sidebar Git indicator (`↑N`) and the Git Sync dialog display how many local commits are ready to push.
+3. **Commit Message**: Enter a descriptive commit message (e.g. `feat(users): add user profile endpoint`).
+4. **Commit**: Commits changes locally to the active Git branch.
+5. **Push**: Pushes local commits to the upstream remote repository.
+6. **Pull**: Fetches and merges incoming changes from teammates, automatically discovering added or deleted collections, mock servers, and environments in the repository.

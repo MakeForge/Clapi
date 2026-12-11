@@ -3541,9 +3541,13 @@ class AppState(openDefaultTab: Boolean = true) {
                     preRequestScript   = tab.preRequestScript.ifBlank { null },
                     testScript         = tab.testScript.ifBlank { null },
                     kind               = tab.kind,
-                    mcpConfig          = tab.mcpConfig.copy(
-                        url = tab.url.ifBlank { tab.mcpConfig.url },
-                    ),
+                    mcpConfig          = if (tab.kind == RequestKind.MCP) {
+                        tab.mcpConfig.copy(
+                            url = tab.url.ifBlank { tab.mcpConfig.url },
+                        )
+                    } else {
+                        node.mcpConfig
+                    },
                     protoFilePath      = tab.protoFilePath?.ifBlank { null },
                     protoFolderPath    = tab.protoFolderPath?.ifBlank { null },
                     protoSyncToGit     = tab.protoSyncToGit,

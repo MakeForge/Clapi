@@ -52,16 +52,22 @@ private fun createGitSyncPreviewState(theme: AppTheme): AppState = AppStateExamp
                     relativePath = "Users_API/Users/Create_User.opencollection.yaml",
                     collectionName = "Users_API",
                     changeKind = GitChangeKind.MODIFIED,
+                    additions = 5,
+                    deletions = 2,
                 ),
                 GitFileChange(
                     relativePath = "Users_API/Users/Get_User_Profile.opencollection.yaml",
                     collectionName = "Users_API",
                     changeKind = GitChangeKind.ADDED,
+                    additions = 18,
+                    deletions = 0,
                 ),
                 GitFileChange(
                     relativePath = "Users_API/protos/greeter.proto",
                     collectionName = "Users_API",
                     changeKind = GitChangeKind.MODIFIED,
+                    additions = 3,
+                    deletions = 1,
                 ),
             ),
         )

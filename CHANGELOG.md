@@ -11,6 +11,7 @@ All notable changes to Clapi are documented here.
 
 ### Fixes
 
+- **Git Sync Reliability & Diff Viewer**: Fixed YAML round-trip and save diffs, added pending-push commit counts, remote add/delete pull discovery, per-file `+/-` line stats, and read-only file diffs.
 - **Kotlin 2.5 Build Compatibility**: Migrated timestamp and clock usage to Kotlin's standard time API to resolve CI compilation failures after dependency upgrades.
 - **Repository Rename URLs**: Updated in-app documentation, crash-report, license, GitHub Pages, and release links to target `MakeForge/Clapi-Desktop`.
 - **Full-Journey Desktop UX E2E Tests**: Added end-to-end UI tests covering collection, folder, request, external secret manager setup, live execution, redaction, and reload persistence.

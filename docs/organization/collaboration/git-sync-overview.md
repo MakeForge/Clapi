@@ -19,6 +19,13 @@ Traditional API clients charge expensive monthly per-seat subscriptions to synch
 - Sync across your team using your existing Git forge (GitHub, GitLab, Bitbucket, Gitea, or self-hosted SSH servers).
 - Zero cloud subscription costs. Zero SaaS lock-in.
 
+## Enabling Git Sync for a Collection
+
+1. **Ensure Git credentials are configured**: Clapi uses your system `git` CLI and existing credentials (SSH agent or Git credential helper).
+2. **Open Collection Storage settings**: Click a collection in the sidebar to open its tab, then switch to the **Storage** sub-tab.
+3. **Select Git Repository**: Choose **Git Repository**, enter the **Remote URL** (HTTPS or SSH) and **Branch** (e.g. `main`), and click **Save Storage Settings**.
+4. **Sync from the sidebar**: Clapi clones (or reuses) the repository, writes the collection to `<Collection_Name>/collection.opencollection.yaml`, and shows the Git status bar at the bottom of the sidebar. Click it anytime to inspect file diffs, commit, push, or pull changes (including collections, mock servers, and environments added or removed by teammates).
+
 ## The OpenCollection Advantage in Git
 
 Git repositories require file formats that produce clean, human-readable diffs. Clapi's underlying **OpenCollection** format is specifically designed for version control:

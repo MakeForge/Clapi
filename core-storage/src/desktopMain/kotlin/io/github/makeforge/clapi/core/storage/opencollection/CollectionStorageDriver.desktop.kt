@@ -75,7 +75,17 @@ actual fun copyProtoFilesFromDirectory(sourceDir: String, destinationDir: String
 actual fun listFilesInDirectory(directoryPath: String): List<String> {
     val dir = File(directoryPath)
     if (!dir.exists() || !dir.isDirectory) return emptyList()
-    return dir.listFiles()?.filter { it.isFile }?.map { it.absolutePath }.orEmpty()
+    return dir.listFiles()?.filter { it.isFile }?.map { it.absolutePath }?.sorted().orEmpty()
+}
+
+actual fun listSubdirectoriesInDirectory(directoryPath: String): List<String> {
+    val dir = File(directoryPath)
+    if (!dir.exists() || !dir.isDirectory) return emptyList()
+    return dir.listFiles()
+        ?.filter { it.isDirectory && it.name != ".git" }
+        ?.map { it.absolutePath }
+        ?.sorted()
+        .orEmpty()
 }
 
 actual fun fileSizeBytes(path: String): Long {

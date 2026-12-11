@@ -156,13 +156,18 @@ private fun collectClapiMetadata(
         val meta = buildJsonObject {
             put("id", node.id)
             put("name", node.name)
-            node.bodyType?.let { put("bodyType", it.name) }
+            val effectiveBodyType = when (node.kind) {
+                RequestKind.HTTP -> node.bodyType ?: BodyType.NONE
+                RequestKind.GRPC -> node.bodyType ?: BodyType.JSON
+                else -> node.bodyType
+            }
+            effectiveBodyType?.let { put("bodyType", it.name) }
             if (node.bodyContents.isNotEmpty()) {
                 put("bodyContents", buildJsonObject {
-                    node.bodyContents.forEach { (k, v) -> put(k, v) }
+                    node.bodyContents.entries.sortedBy { it.key }.forEach { (k, v) -> put(k, v) }
                 })
             }
-            if (node.queryEntries != null) {
+            if (!node.queryEntries.isNullOrEmpty()) {
                 put("queryEntries", buildJsonArray {
                     node.queryEntries!!.forEach { entry ->
                         add(buildJsonObject {
@@ -174,7 +179,7 @@ private fun collectClapiMetadata(
                     }
                 })
             }
-            if (node.headerEntries != null) {
+            if (!node.headerEntries.isNullOrEmpty()) {
                 put("headerEntries", buildJsonArray {
                     node.headerEntries!!.forEach { entry ->
                         add(buildJsonObject {
@@ -1137,23 +1142,50 @@ fun OpenCollectionDocument.toCollectionNode(
     existingIds: Set<String> = emptySet(),
 ): CollectionNode {
     val clapiRequests = (extensions["clapi"] as? JsonObject)?.get("requests")?.jsonObject
-    val folder = toCollectionFolder(nameOverride = nameOverride)
+    val folder = toCollectionFolder(nameOverride = nameOverride).let { f ->
+        val clapi = f.extensions["clapi"] as? JsonObject
+        if (clapi != null && clapi.containsKey("requests") && !clapi.containsKey("isCollection")) {
+            f.copy(extensions = f.extensions - "clapi")
+        } else {
+            f
+        }
+    }
     val baseNode = folder.toCollectionNode(
         preserveIds = preserveIds,
         clapiRequests = clapiRequests,
         path = "",
         existingIds = existingIds,
     )
-    val protoFilesState = config?.protobuf?.protoFiles.orEmpty()
-        .map { ProtoFileItemState(path = it.path) }
-    val importPathsState = config?.protobuf?.importPaths.orEmpty()
-        .map { ProtoImportPathState(path = it.path, enabled = it.disabled != true) }
+    val baseProtoSyncByPath = baseNode.protoFiles.associate { it.path to it.syncToGit }
+    val baseImportMetaByPath = baseNode.importPaths.associateBy { it.path }
+    val protobufConfig = config?.protobuf
+    val protoFilesState = if (protobufConfig != null) {
+        protobufConfig.protoFiles.map { pf ->
+            ProtoFileItemState(
+                path = pf.path,
+                syncToGit = baseProtoSyncByPath[pf.path] ?: ProtoPathResolver.isRelativeGitProtoPath(pf.path),
+            )
+        }
+    } else {
+        baseNode.protoFiles
+    }
+    val importPathsState = if (protobufConfig != null) {
+        protobufConfig.importPaths.map { ip ->
+            ProtoImportPathState(
+                path = ip.path,
+                enabled = ip.disabled != true,
+                syncToGit = baseImportMetaByPath[ip.path]?.syncToGit ?: ProtoPathResolver.isRelativeGitProtoPath(ip.path),
+            )
+        }
+    } else {
+        baseNode.importPaths
+    }
     val storageExt = extensions.getStorageExtension() ?: StorageExtension(type = StorageType.LOCAL)
 
     return baseNode.copy(
         kind = RequestKind.COLLECTION,
-        summary = info.summary,
-        version = info.version,
+        summary = info.summary ?: baseNode.summary,
+        version = info.version ?: baseNode.version,
         protoFiles = protoFilesState,
         importPaths = importPathsState,
         storageExtension = storageExt,
@@ -1168,7 +1200,10 @@ fun OpenCollectionItem.toCollectionNode(
 ): CollectionNode {
     return when (this) {
         is FolderItem -> {
-            val clapiExt = extensions["clapi"] as? JsonObject
+            val rawClapiExt = extensions["clapi"] as? JsonObject
+            val clapiExt = rawClapiExt?.takeUnless {
+                it.containsKey("requests") && !it.containsKey("isCollection") && !it.containsKey("id")
+            }
             val meta = clapiExt
                 ?: (extensions["id"] as? JsonPrimitive)?.content?.let { clapiRequests?.get(it) as? JsonObject }
                 ?: (if (path.isNotEmpty()) clapiRequests?.get(path) as? JsonObject else null)
@@ -1588,7 +1623,7 @@ fun OpenCollectionItem.toCollectionNode(
                 authOAuth2Password = authOAuth2Password,
                 preRequestScript = preScript,
                 testScript = postScript,
-                requestRef = reqRef ?: generateUuid(),
+                requestRef = reqRef ?: if (preserveIds) null else generateUuid(),
                 kind = effectiveKind,
                 mcpConfig = mcpConfig,
                 graphQlDocs = if (effectiveKind == RequestKind.GRAPHQL) docs else null,
@@ -1756,7 +1791,7 @@ fun OpenCollectionItem.toCollectionNode(
                 authOAuth2Password = authOAuth2Password,
                 preRequestScript = preScript,
                 testScript = postScript,
-                requestRef = reqRef ?: generateUuid(),
+                requestRef = reqRef ?: if (preserveIds) null else generateUuid(),
                 kind = RequestKind.GRPC,
                 protoFilePath = resolvedProtoFilePath,
                 protoFolderPath = resolvedProtoFolderPath,
@@ -1822,7 +1857,7 @@ fun OpenCollectionItem.toCollectionNode(
                 bodyContent = firstMsg,
                 preRequestScript = preScript,
                 testScript = postScript,
-                requestRef = reqRef ?: generateUuid(),
+                requestRef = reqRef ?: if (preserveIds) null else generateUuid(),
                 kind = RequestKind.WEBSOCKET,
                 webSocketVariants = variants,
                 webSocketTimeout = (settings?.timeout as? JsonPrimitive)?.content,
@@ -1916,7 +1951,7 @@ fun OpenCollectionItem.toCollectionNode(
                 authUsername = mappedUsername,
                 authPassword = mappedPassword,
                 authToken = mappedToken,
-                requestRef = reqRef ?: generateUuid(),
+                requestRef = reqRef ?: if (preserveIds) null else generateUuid(),
                 kind = RequestKind.RABBITMQ,
                 webSocketVariants = variants,
                 webSocketMessageFormat = msgFormat,
@@ -1981,7 +2016,7 @@ fun OpenCollectionItem.toCollectionNode(
                 bodyContent = firstQuery,
                 preRequestScript = preScript,
                 testScript = postScript,
-                requestRef = reqRef ?: generateUuid(),
+                requestRef = reqRef ?: if (preserveIds) null else generateUuid(),
                 kind = RequestKind.GRAPHQL,
                 graphQlVariants = variants,
                 graphQlSettings = settings,

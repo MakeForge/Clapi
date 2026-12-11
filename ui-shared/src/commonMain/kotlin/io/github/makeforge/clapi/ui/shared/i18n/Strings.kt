@@ -62,6 +62,22 @@ object Strings {
     val gitSyncing: String @Composable @ReadOnlyComposable get() = t("git_syncing")
     val gitConflictWarning: String @Composable @ReadOnlyComposable get() = t("git_conflict_warning")
     val gitUpToDate: String @Composable @ReadOnlyComposable get() = t("git_up_to_date")
+    val gitViewDiff: String @Composable @ReadOnlyComposable get() = t("git_view_diff")
+    val gitDiffTitle: String @Composable @ReadOnlyComposable get() = t("git_diff_title")
+    val gitDiffReadOnly: String @Composable @ReadOnlyComposable get() = t("git_diff_read_only")
+    val gitDiffCopy: String @Composable @ReadOnlyComposable get() = t("git_diff_copy")
+    val gitDiffCopied: String @Composable @ReadOnlyComposable get() = t("git_diff_copied")
+    val gitDiffEmpty: String @Composable @ReadOnlyComposable get() = t("git_diff_empty")
+    @Composable
+    @ReadOnlyComposable
+    fun gitPendingPush(count: Int): String =
+        if (count == 1) t("git_pending_push_singular")
+        else t("git_pending_push_plural").replace("{count}", count.toString())
+    @Composable
+    @ReadOnlyComposable
+    fun gitBehindRemote(count: Int): String =
+        if (count == 1) t("git_behind_remote_singular")
+        else t("git_behind_remote_plural").replace("{count}", count.toString())
     val gitNotInstalled: String @Composable @ReadOnlyComposable get() = t("git_not_installed")
     val gitAuthFailed: String @Composable @ReadOnlyComposable get() = t("git_auth_failed")
     val gitNetworkError: String @Composable @ReadOnlyComposable get() = t("git_network_error")

@@ -86,6 +86,21 @@ class GitSyncUiTest {
             composeRule.onNodeWithTag("git-sync-dialog").assertIsDisplayed()
             composeRule.onNodeWithTag("git-sync-changes-list").assertIsDisplayed()
 
+            // Click the View Diff icon for the changed collection YAML and verify read-only diff dialog
+            val firstChangePath = state.activeGitStatus!!.changes.first().relativePath
+            composeRule.onNodeWithTag("git-sync-diff-button-$firstChangePath").assertIsDisplayed().performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                runCatching {
+                    composeRule.onNodeWithTag("git-diff-dialog").assertIsDisplayed()
+                    true
+                }.getOrDefault(false)
+            }
+            composeRule.onNodeWithTag("git-diff-content").assertIsDisplayed()
+            composeRule.onNodeWithTag("git-diff-close-button").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("git-diff-dialog").assertDoesNotExist()
+            composeRule.onNodeWithTag("git-sync-dialog").assertIsDisplayed()
+
             // Commit button is disabled when commit message is blank
             composeRule.onNodeWithTag("git-sync-commit-button").assertIsNotEnabled()
 
@@ -97,23 +112,27 @@ class GitSyncUiTest {
             // Click Commit
             composeRule.onNodeWithTag("git-sync-commit-button").performClick()
             composeRule.waitUntil(timeoutMillis = 10_000) {
-                state.activeGitStatus?.isClean == true
+                state.activeGitStatus?.isClean == true && state.activeGitStatus?.aheadCount == 1
             }
             composeRule.waitForIdle()
 
-            // After commit, working copy is clean and dirty dot disappears
+            // After commit, working copy is clean, dirty dot disappears, and 1 pending local commit badge is displayed
             composeRule.onNodeWithTag("git-sync-clean-state").assertIsDisplayed()
+            composeRule.onNodeWithTag("git-sync-ahead-badge").assertIsDisplayed()
+            composeRule.onNodeWithTag("sidebar-git-ahead-badge", useUnmergedTree = true).assertIsDisplayed()
             composeRule.onNodeWithTag("sidebar-git-dirty-dot", useUnmergedTree = true).assertDoesNotExist()
 
             // Click Push
             composeRule.onNodeWithTag("git-sync-push-button").performClick()
             composeRule.waitUntil(timeoutMillis = 10_000) {
-                runBlocking {
+                state.activeGitStatus?.aheadCount == 0 && runBlocking {
                     val logRes = executor.execute(remoteRepoDir.absolutePath, listOf("log", "--oneline", "-n", "1"))
                     logRes.isSuccess && logRes.stdout.contains("Initial collection sync")
                 }
             }
             composeRule.waitForIdle()
+            composeRule.onNodeWithTag("git-sync-ahead-badge").assertDoesNotExist()
+            composeRule.onNodeWithTag("sidebar-git-ahead-badge", useUnmergedTree = true).assertDoesNotExist()
 
             // Close dialog
             composeRule.onNodeWithTag("git-sync-close-button").performClick()
@@ -199,6 +218,108 @@ class GitSyncUiTest {
 
             composeRule.onNodeWithTag("git-sync-conflict-banner").assertIsDisplayed()
             assertTrue(state.activeGitStatus!!.hasConflicts)
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun git_sync_dialog_shows_line_diff_counts_and_exact_diff_after_editing_committed_request() {
+        val tempDir = File.createTempFile("clapi_git_diff_ui_", "").apply {
+            delete()
+            mkdirs()
+        }
+        try {
+            val remoteRepoDir = File(tempDir, "remote.git").apply { mkdirs() }
+            val storageBaseDir = File(tempDir, "storage").apply { mkdirs() }
+            val executor = DesktopGitCliExecutor()
+            val manager = GitRepositoryManager(executor, storageBaseDir.absolutePath)
+            val remoteUrl = remoteRepoDir.absolutePath
+
+            runBlocking {
+                executor.execute(remoteRepoDir.absolutePath, listOf("init", "--bare", "-b", "main"))
+                val clone = manager.ensureClonedOrCheckedOut(remoteUrl, "main")
+                executor.execute(clone.workingDirectory, listOf("config", "user.name", "Test User"))
+                executor.execute(clone.workingDirectory, listOf("config", "user.email", "test@example.com"))
+                executor.execute(clone.workingDirectory, listOf("config", "commit.gpgsign", "false"))
+            }
+
+            val state = AppStateExamples.demo()
+            state.gitRepositoryManager = manager
+
+            val idx = state.collections.indexOfFirst { it.id == "c1" }
+            val c1 = state.collections[idx].copy(
+                storageExtension = StorageExtension(
+                    type = StorageType.GIT,
+                    git = GitStorageConfig(remoteUrl = remoteUrl, branch = "main"),
+                ),
+            )
+            state.collections[idx] = c1
+            state.selectedCollectionId = "c1"
+
+            // Normalize first request via open + save, commit & push so baseline is clean
+            val firstReq = c1.children.first { !it.isFolder }
+            state.openRequest(
+                requestId = firstReq.id,
+                name = firstReq.name,
+                method = firstReq.method ?: io.github.makeforge.clapi.core.model.HttpMethodType.GET,
+                url = firstReq.url.orEmpty(),
+            )
+            val tab = state.activeTab!!
+            tab.headers.add(
+                io.github.makeforge.clapi.ui.shared.state.MutableKeyValue(
+                    key = "X-Env-Stage",
+                    value = "staging",
+                    enabled = true,
+                    kind = io.github.makeforge.clapi.ui.shared.state.HeaderKind.USER,
+                )
+            )
+            tab.syncSystemHeaders()
+            state.syncTabToCollectionNode(tab)
+            val committedCol = state.collections[idx]
+            WorkspaceRepository.exportCollectionToGitRepository(state, committedCol)
+            runBlocking {
+                val repoDir = manager.getRepositoryDirectory(remoteUrl)
+                assertTrue(manager.commit(repoDir, "Initial baseline").isSuccess)
+                assertTrue(manager.push(repoDir, "main").isSuccess)
+                state.refreshGitStatusForCollection(committedCol)
+            }
+            assertTrue(state.activeGitStatus!!.isClean)
+
+            // Now edit ONLY that single HTTP header value and re-export
+            tab.headers.first { it.key == "X-Env-Stage" }.value = "production"
+            tab.syncSystemHeaders()
+            state.syncTabToCollectionNode(tab)
+            WorkspaceRepository.exportCollectionToGitRepository(state, state.collections[idx])
+            runBlocking {
+                state.refreshGitStatusForCollection(state.collections[idx])
+            }
+
+            val change = state.activeGitStatus!!.changes.single()
+            assertTrue(change.additions > 0 && change.deletions > 0)
+            assertEquals(change.additions, change.deletions)
+
+            composeRule.setContent { MainScreen(state) }
+            composeRule.waitForIdle()
+
+            // Open Git Sync dialog and verify +N -M line stats badge is displayed beside the diff icon
+            composeRule.onNodeWithTag("sidebar-git-indicator").performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("git-sync-dialog").assertIsDisplayed()
+            composeRule.onNodeWithTag("git-sync-file-stats-${change.relativePath}", useUnmergedTree = true).assertIsDisplayed()
+            composeRule.onNodeWithTag("git-sync-diff-button-${change.relativePath}").assertIsDisplayed().performClick()
+
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                runCatching {
+                    composeRule.onNodeWithTag("git-diff-dialog").assertIsDisplayed()
+                    true
+                }.getOrDefault(false)
+            }
+            composeRule.onNodeWithTag("git-diff-content").assertIsDisplayed()
+            composeRule.onNodeWithTag("git-diff-close-button").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("git-diff-dialog").assertDoesNotExist()
         } finally {
             tempDir.deleteRecursively()
         }

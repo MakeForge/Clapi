@@ -6,6 +6,7 @@ import com.charleskorn.kaml.YamlMap
 import com.charleskorn.kaml.YamlNode
 import com.charleskorn.kaml.YamlNull
 import com.charleskorn.kaml.YamlScalar
+import io.github.makeforge.clapi.core.model.opencollection.Environment
 import io.github.makeforge.clapi.core.model.opencollection.FolderItem
 import io.github.makeforge.clapi.core.model.opencollection.GrpcRequestItem
 import io.github.makeforge.clapi.core.model.opencollection.HttpRequestItem
@@ -108,6 +109,20 @@ object OpenCollectionSerializer {
         val yamlNode = kaml.parseToYamlNode(content)
         val jsonElement = yamlNodeToJsonElement(yamlNode, content.lines())
         return deserializeFromJsonObject(jsonElement.jsonObject)
+    }
+
+    fun serializeEnvironmentYaml(environment: Environment): String {
+        val normalized = environment.copy(variables = environment.variables.map { entry ->
+            if (entry is SecretVariable && !entry.secret) entry.copy(secret = true) else entry
+        })
+        val element = json.encodeToJsonElement(Environment.serializer(), normalized)
+        return jsonElementToYaml(element).trim()
+    }
+
+    fun deserializeEnvironmentYaml(content: String): Environment {
+        val yamlNode = kaml.parseToYamlNode(content)
+        val jsonElement = yamlNodeToJsonElement(yamlNode, content.lines())
+        return json.decodeFromJsonElement(Environment.serializer(), jsonElement)
     }
 
     private fun enrichJsonElementWithExtensions(

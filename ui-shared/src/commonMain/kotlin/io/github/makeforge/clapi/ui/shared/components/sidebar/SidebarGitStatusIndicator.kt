@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -23,6 +24,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.makeforge.clapi.ui.shared.generated.resources.Res
 import io.github.makeforge.clapi.ui.shared.generated.resources.ic_fork_right
 import io.github.makeforge.clapi.ui.shared.i18n.Strings
@@ -39,6 +41,8 @@ fun SidebarGitStatusIndicator(
     val gitStatus = state.activeGitStatus
     val branchName = gitStatus?.branch?.ifBlank { gitTarget.branch } ?: gitTarget.branch
     val isDirty = gitStatus != null && (!gitStatus.isClean || gitStatus.hasConflicts)
+    val aheadCount = gitStatus?.aheadCount ?: 0
+    val behindCount = gitStatus?.behindCount ?: 0
 
     LaunchedEffect(
         gitTarget.id,
@@ -77,6 +81,32 @@ fun SidebarGitStatusIndicator(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).testTag("sidebar-git-branch-label"),
         )
+        if (aheadCount > 0) {
+            Text(
+                text = "↑$aheadCount",
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = ClapiColors.Primary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(ClapiColors.Primary.copy(alpha = 0.14f))
+                    .padding(horizontal = 5.dp, vertical = 1.dp)
+                    .testTag("sidebar-git-ahead-badge"),
+            )
+        }
+        if (behindCount > 0) {
+            Text(
+                text = "↓$behindCount",
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = ClapiColors.StatusInfo,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(ClapiColors.StatusInfo.copy(alpha = 0.14f))
+                    .padding(horizontal = 5.dp, vertical = 1.dp)
+                    .testTag("sidebar-git-behind-badge"),
+            )
+        }
         if (isDirty) {
             Box(
                 modifier = Modifier

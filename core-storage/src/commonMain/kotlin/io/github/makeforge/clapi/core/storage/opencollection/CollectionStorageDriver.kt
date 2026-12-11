@@ -203,6 +203,7 @@ expect fun getDefaultStorageBaseDirectory(): String
 expect fun copyFileOrDirectory(sourcePath: String, destinationPath: String): Boolean
 expect fun copyProtoFilesFromDirectory(sourceDir: String, destinationDir: String): Boolean
 expect fun listFilesInDirectory(directoryPath: String): List<String>
+expect fun listSubdirectoriesInDirectory(directoryPath: String): List<String>
 expect fun fileSizeBytes(path: String): Long
 expect fun deleteDirectoryRecursively(directoryPath: String): Boolean
 expect fun writeTextFileAtomic(path: String, content: String)

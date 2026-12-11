@@ -44,6 +44,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,8 +60,12 @@ import androidx.compose.ui.window.Dialog
 import io.github.makeforge.clapi.core.storage.git.GitChangeKind
 import io.github.makeforge.clapi.core.storage.git.GitConflictException
 import io.github.makeforge.clapi.core.storage.git.GitErrorTranslator
+import io.github.makeforge.clapi.core.storage.git.GitFileChange
 import io.github.makeforge.clapi.ui.shared.generated.resources.Res
+import io.github.makeforge.clapi.ui.shared.generated.resources.ic_arrow_downward
+import io.github.makeforge.clapi.ui.shared.generated.resources.ic_arrow_upward
 import io.github.makeforge.clapi.ui.shared.generated.resources.ic_close
+import io.github.makeforge.clapi.ui.shared.generated.resources.ic_difference
 import io.github.makeforge.clapi.ui.shared.generated.resources.ic_fork_right
 import io.github.makeforge.clapi.ui.shared.generated.resources.ic_keyboard_arrow_down
 import io.github.makeforge.clapi.ui.shared.generated.resources.ic_keyboard_arrow_right
@@ -88,6 +99,8 @@ fun GitSyncDialog(
     val repoDir = state.gitRepositoryManager.getRepositoryDirectory(remoteUrl)
     val gitStatus = state.activeGitStatus
     val changes = gitStatus?.changes.orEmpty()
+    val aheadCount = gitStatus?.aheadCount ?: 0
+    val behindCount = gitStatus?.behindCount ?: 0
     val groupedChanges = changes.groupBy { it.collectionName }
     val expandedGroups = remember { mutableStateMapOf<String, Boolean>() }
 
@@ -96,6 +109,22 @@ fun GitSyncDialog(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var conflictWarning by remember { mutableStateOf<String?>(null) }
     var statusSuccessMessage by remember { mutableStateOf<String?>(null) }
+    var selectedDiffChange by remember { mutableStateOf<GitFileChange?>(null) }
+    var selectedDiffContent by remember { mutableStateOf<String?>(null) }
+    var isLoadingDiff by remember { mutableStateOf(false) }
+
+    fun openDiff(change: GitFileChange) {
+        selectedDiffChange = change
+        selectedDiffContent = null
+        isLoadingDiff = true
+        scope.launch {
+            val diff = withContext(ioDispatcher) {
+                state.gitRepositoryManager.getFileDiff(repoDir, change.relativePath, change.changeKind)
+            }
+            selectedDiffContent = diff
+            isLoadingDiff = false
+        }
+    }
 
     LaunchedEffect(activeTarget.id, remoteUrl) {
         val refreshed = state.refreshGitStatusForTarget(remoteUrl, branch)
@@ -171,18 +200,28 @@ fun GitSyncDialog(
         statusSuccessMessage = null
         scope.launch {
             try {
+                val effectiveBranch = gitStatus?.branch ?: branch
+                val beforeInventory = withContext(ioDispatcher) {
+                    WorkspaceRepository.snapshotGitRepositoryInventory(state, remoteUrl)
+                }
                 val result = withContext(ioDispatcher) {
-                    state.gitRepositoryManager.pull(repoDir, gitStatus?.branch ?: branch)
+                    state.gitRepositoryManager.pull(repoDir, effectiveBranch)
                 }
                 val refreshed = state.refreshGitStatusForTarget(remoteUrl, branch)
                 if (refreshed?.hasConflicts == true) {
                     conflictWarning = "Merge conflict detected. Please resolve conflicts using an external Git client."
                     state.log("Merge conflict detected during pull", LogLevel.WARNING)
                 } else if (result.isSuccess) {
-                    WorkspaceRepository.reloadCollectionsFromGitRepository(state, remoteUrl)
-                    WorkspaceRepository.reloadMockServersFromGitRepository(state, remoteUrl)
-                    statusSuccessMessage = "Pulled latest changes from origin/${gitStatus?.branch ?: branch}."
-                    state.log("Git pull succeeded from origin/${gitStatus?.branch ?: branch}", LogLevel.SUCCESS)
+                    val syncSummary = WorkspaceRepository.syncFromGitRepository(
+                        state = state,
+                        remoteUrl = remoteUrl,
+                        branch = effectiveBranch,
+                        beforeInventory = beforeInventory,
+                    )
+                    state.refreshGitStatusForTarget(remoteUrl, branch)
+                    val summarySuffix = syncSummary.describe()?.let { " ($it)" }.orEmpty()
+                    statusSuccessMessage = "Pulled latest changes from origin/$effectiveBranch$summarySuffix."
+                    state.log("Git pull succeeded from origin/$effectiveBranch$summarySuffix", LogLevel.SUCCESS)
                 } else {
                     errorMessage = GitErrorTranslator.translateStderr(result.stderr.ifBlank { result.stdout })
                     state.log("Git pull failed: $errorMessage", LogLevel.ERROR)
@@ -207,6 +246,14 @@ fun GitSyncDialog(
             modifier = modifier
                 .draggableDialogCard(dragState, cornerRadius = 8.dp)
                 .widthIn(min = 500.dp, max = 620.dp)
+                .onPreviewKeyEvent { event ->
+                    if (event.type == KeyEventType.KeyDown && event.key == Key.Escape && selectedDiffChange == null) {
+                        onDismiss()
+                        true
+                    } else {
+                        false
+                    }
+                }
                 .testTag("git-sync-dialog"),
         ) {
                 DialogTitleBar(
@@ -292,6 +339,65 @@ fun GitSyncDialog(
                 }
             }
 
+            if (aheadCount > 0 || behindCount > 0) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("git-sync-pending-commits-banner"),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (aheadCount > 0) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(ClapiColors.Primary.copy(alpha = 0.14f))
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                .testTag("git-sync-ahead-badge"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Icon(
+                                painter = painterResource(Res.drawable.ic_arrow_upward),
+                                contentDescription = null,
+                                tint = ClapiColors.Primary,
+                                modifier = Modifier.size(13.dp),
+                            )
+                            Text(
+                                text = Strings.gitPendingPush(aheadCount),
+                                color = ClapiColors.Primary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                    }
+                    if (behindCount > 0) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(ClapiColors.StatusInfo.copy(alpha = 0.14f))
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                .testTag("git-sync-behind-badge"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Icon(
+                                painter = painterResource(Res.drawable.ic_arrow_downward),
+                                contentDescription = null,
+                                tint = ClapiColors.StatusInfo,
+                                modifier = Modifier.size(13.dp),
+                            )
+                            Text(
+                                text = Strings.gitBehindRemote(behindCount),
+                                color = ClapiColors.StatusInfo,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                    }
+                }
+            }
+
             // Uncommitted Changes Section
             Text(
                 text = Strings.gitChanges,
@@ -311,8 +417,8 @@ fun GitSyncDialog(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = Strings.gitUpToDate,
-                        color = ClapiColors.OnSurfaceDim,
+                        text = if (aheadCount > 0) Strings.gitPendingPush(aheadCount) else Strings.gitUpToDate,
+                        color = if (aheadCount > 0) ClapiColors.Primary else ClapiColors.OnSurfaceDim,
                         fontSize = 12.sp,
                     )
                 }
@@ -399,6 +505,48 @@ fun GitSyncDialog(
                                             fontSize = 11.sp,
                                             color = if (change.changeKind == GitChangeKind.CONFLICTED) ClapiColors.Error else ClapiColors.OnSurfaceDim,
                                         )
+                                        if (change.additions > 0 || change.deletions > 0) {
+                                            Spacer(Modifier.width(6.dp))
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.testTag("git-sync-file-stats-${change.relativePath}"),
+                                            ) {
+                                                if (change.additions > 0) {
+                                                    Text(
+                                                        text = "+${change.additions}",
+                                                        fontSize = 11.sp,
+                                                        fontFamily = CodeFontFamily,
+                                                        fontWeight = FontWeight.Medium,
+                                                        color = ClapiColors.StatusSuccess,
+                                                    )
+                                                }
+                                                if (change.deletions > 0) {
+                                                    Text(
+                                                        text = "-${change.deletions}",
+                                                        fontSize = 11.sp,
+                                                        fontFamily = CodeFontFamily,
+                                                        fontWeight = FontWeight.Medium,
+                                                        color = ClapiColors.Error,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        Spacer(Modifier.width(4.dp))
+                                        IconButtonWithTooltip(
+                                            onClick = { openDiff(change) },
+                                            tooltip = Strings.gitViewDiff,
+                                            modifier = Modifier
+                                                .size(22.dp)
+                                                .testTag("git-sync-diff-button-${change.relativePath}"),
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(Res.drawable.ic_difference),
+                                                contentDescription = Strings.gitViewDiff,
+                                                tint = ClapiColors.OnSurfaceVariant,
+                                                modifier = Modifier.size(14.dp),
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -467,18 +615,25 @@ fun GitSyncDialog(
                         Text(Strings.gitCommit, fontSize = 12.sp)
                     }
 
+                    val highlightPush = changes.isEmpty() && aheadCount > 0
                     Button(
                         onClick = { handlePush() },
                         enabled = !isExecuting,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = ClapiColors.SurfaceContainer,
-                            contentColor = ClapiColors.OnSurface,
+                            containerColor = if (highlightPush) ClapiColors.Primary else ClapiColors.SurfaceContainer,
+                            contentColor = if (highlightPush) ClapiColors.OnPrimary else ClapiColors.OnSurface,
                         ),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         shape = RoundedCornerShape(6.dp),
-                        modifier = Modifier.height(34.dp).testTag("git-sync-push-button"),
+                        modifier = Modifier
+                            .height(34.dp)
+                            .pointerHoverIcon(PointerIcon.Hand)
+                            .testTag("git-sync-push-button"),
                     ) {
-                        Text(Strings.gitPush, fontSize = 12.sp)
+                        Text(
+                            text = if (aheadCount > 0) "${Strings.gitPush} ($aheadCount)" else Strings.gitPush,
+                            fontSize = 12.sp,
+                        )
                     }
                 }
 
@@ -519,5 +674,19 @@ fun GitSyncDialog(
         }
     } else {
         dialogCard()
+    }
+
+    val diffTarget = selectedDiffChange
+    if (diffTarget != null) {
+        GitFileDiffDialog(
+            fileChange = diffTarget,
+            diffText = selectedDiffContent,
+            isLoading = isLoadingDiff,
+            onDismiss = {
+                selectedDiffChange = null
+                selectedDiffContent = null
+            },
+            useDialogWindow = useDialogWindow,
+        )
     }
 }

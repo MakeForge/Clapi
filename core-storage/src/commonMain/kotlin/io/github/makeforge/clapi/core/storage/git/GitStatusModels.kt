@@ -12,6 +12,8 @@ data class GitFileChange(
     val relativePath: String,
     val collectionName: String,
     val changeKind: GitChangeKind,
+    val additions: Int = 0,
+    val deletions: Int = 0,
 )
 
 data class CollectionGitStatus(

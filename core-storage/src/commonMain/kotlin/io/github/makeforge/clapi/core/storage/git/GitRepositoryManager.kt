@@ -2,6 +2,7 @@ package io.github.makeforge.clapi.core.storage.git
 
 import io.github.makeforge.clapi.core.storage.opencollection.fileExists
 import io.github.makeforge.clapi.core.storage.opencollection.getDefaultStorageBaseDirectory
+import io.github.makeforge.clapi.core.storage.opencollection.readTextFile
 
 class GitRepositoryManager(
     val executor: GitCliExecutor = createDefaultGitCliExecutor(),
@@ -199,11 +200,12 @@ class GitRepositoryManager(
         }
 
         val rawLines = statusResult.stdout.lines().filter { it.isNotBlank() }
+        val numstatByPath = computeNumstatByPath(repoDir)
         var hasConflicts = false
         val changes = rawLines.mapNotNull { line ->
             if (line.length < 3) return@mapNotNull null
             val code = line.substring(0, 2)
-            val filePath = line.substring(3).trim()
+            val filePath = line.substring(3).trim().removeSurrounding("\"")
             val kind = when {
                 code in listOf("UU", "AA", "DD", "AU", "UD", "UA", "DU") -> {
                     hasConflicts = true
@@ -214,20 +216,166 @@ class GitRepositoryManager(
                 code.contains("D") -> GitChangeKind.DELETED
                 else -> GitChangeKind.MODIFIED
             }
+            val (additions, deletions) = numstatByPath[filePath] ?: if (kind == GitChangeKind.ADDED || kind == GitChangeKind.UNTRACKED) {
+                countWorkingTreeFileLines(repoDir, filePath) to 0
+            } else {
+                0 to 0
+            }
             val collectionName = filePath.substringBefore('/').substringBefore('\\')
             GitFileChange(
                 relativePath = filePath,
                 collectionName = collectionName,
                 changeKind = kind,
+                additions = additions,
+                deletions = deletions,
             )
         }
+
+        val (aheadCount, behindCount) = computeAheadBehind(repoDir, branch)
 
         return CollectionGitStatus(
             branch = branch,
             isClean = changes.isEmpty(),
             hasConflicts = hasConflicts,
             changes = changes,
+            aheadCount = aheadCount,
+            behindCount = behindCount,
         )
+    }
+
+    private suspend fun computeNumstatByPath(repoDir: String): Map<String, Pair<Int, Int>> {
+        fun parseNumstat(stdout: String, target: MutableMap<String, Pair<Int, Int>>) {
+            stdout.lines().forEach { line ->
+                if (line.isBlank()) return@forEach
+                val parts = line.split('\t')
+                if (parts.size < 3) return@forEach
+                val add = parts[0].trim().toIntOrNull() ?: 0
+                val del = parts[1].trim().toIntOrNull() ?: 0
+                val path = parts[2].trim().removeSurrounding("\"")
+                if (path.isNotBlank()) {
+                    val prev = target[path]
+                    target[path] = if (prev == null) add to del else (prev.first + add) to (prev.second + del)
+                }
+            }
+        }
+
+        val headResult = executor.execute(
+            workingDir = repoDir,
+            args = listOf("diff", "--numstat", "HEAD"),
+        )
+        if (headResult.isSuccess) {
+            val map = mutableMapOf<String, Pair<Int, Int>>()
+            parseNumstat(headResult.stdout, map)
+            return map
+        }
+
+        // Unborn HEAD (no commits yet): combine staged and unstaged numstat
+        val map = mutableMapOf<String, Pair<Int, Int>>()
+        val cachedResult = executor.execute(
+            workingDir = repoDir,
+            args = listOf("diff", "--numstat", "--cached"),
+        )
+        if (cachedResult.isSuccess) parseNumstat(cachedResult.stdout, map)
+        val unstagedResult = executor.execute(
+            workingDir = repoDir,
+            args = listOf("diff", "--numstat"),
+        )
+        if (unstagedResult.isSuccess) parseNumstat(unstagedResult.stdout, map)
+        return map
+    }
+
+    private fun countWorkingTreeFileLines(repoDir: String, relativePath: String): Int {
+        val fullPath = "$repoDir/$relativePath"
+        if (!fileExists(fullPath)) return 0
+        return runCatching {
+            val content = readTextFile(fullPath)
+            if (content.isEmpty()) 0
+            else content.removeSuffix("\n").removeSuffix("\r").lines().size
+        }.getOrDefault(0)
+    }
+
+    private suspend fun computeAheadBehind(repoDir: String, branch: String): Pair<Int, Int> {
+        fun parseLeftRight(stdout: String): Pair<Int, Int>? {
+            val parts = stdout.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+            if (parts.size < 2) return null
+            val behind = parts[0].toIntOrNull() ?: return null
+            val ahead = parts[1].toIntOrNull() ?: return null
+            return ahead to behind
+        }
+
+        val upstreamResult = executor.execute(
+            workingDir = repoDir,
+            args = listOf("rev-list", "--left-right", "--count", "@{u}...HEAD"),
+        )
+        if (upstreamResult.isSuccess) {
+            parseLeftRight(upstreamResult.stdout)?.let { return it }
+        }
+
+        if (branch.isNotBlank() && branch != "HEAD") {
+            val remoteRefResult = executor.execute(
+                workingDir = repoDir,
+                args = listOf("rev-list", "--left-right", "--count", "refs/remotes/origin/$branch...HEAD"),
+            )
+            if (remoteRefResult.isSuccess) {
+                parseLeftRight(remoteRefResult.stdout)?.let { return it }
+            }
+        }
+
+        // Unborn remote / no upstream ref yet: count all local commits on HEAD as pending push
+        val localCountResult = executor.execute(
+            workingDir = repoDir,
+            args = listOf("rev-list", "--count", "HEAD"),
+        )
+        if (localCountResult.isSuccess) {
+            val count = localCountResult.stdout.trim().toIntOrNull() ?: 0
+            return count to 0
+        }
+
+        return 0 to 0
+    }
+
+    suspend fun getFileDiff(
+        repoDir: String,
+        relativePath: String,
+        changeKind: GitChangeKind = GitChangeKind.MODIFIED,
+    ): String {
+        val cleanPath = relativePath.trim().removeSurrounding("\"")
+        if (cleanPath.isBlank()) return "No textual diff available."
+
+        suspend fun runDiff(vararg args: String): String? {
+            val res = executor.execute(workingDir = repoDir, args = args.toList())
+            return res.stdout.takeIf { res.isSuccess && it.isNotBlank() }
+        }
+
+        if (changeKind == GitChangeKind.UNTRACKED || changeKind == GitChangeKind.ADDED) {
+            runDiff("diff", "HEAD", "--", cleanPath)?.let { return it }
+            runDiff("diff", "--cached", "--", cleanPath)?.let { return it }
+
+            val fullPath = "$repoDir/$cleanPath"
+            if (fileExists(fullPath)) {
+                return runCatching {
+                    val content = readTextFile(fullPath)
+                    val lines = content.lines()
+                    val maxLines = 2000
+                    val displayed = if (lines.size > maxLines) lines.take(maxLines) else lines
+                    buildString {
+                        appendLine("--- /dev/null")
+                        appendLine("+++ b/$cleanPath")
+                        appendLine("@@ -0,0 +1,${lines.size} @@")
+                        displayed.forEach { line -> appendLine("+$line") }
+                        if (lines.size > maxLines) {
+                            appendLine("... (truncated, ${lines.size - maxLines} more lines)")
+                        }
+                    }.trimEnd()
+                }.getOrElse { "Unable to read file diff: ${it.message}" }
+            }
+            return "No textual diff available."
+        }
+
+        runDiff("diff", "HEAD", "--", cleanPath)?.let { return it }
+        runDiff("diff", "--", cleanPath)?.let { return it }
+        runDiff("diff", "--cached", "--", cleanPath)?.let { return it }
+        return "No textual diff available."
     }
 
     suspend fun commit(repoDir: String, message: String): GitCommandResult {
@@ -257,7 +405,7 @@ class GitRepositoryManager(
     suspend fun push(repoDir: String, branch: String): GitCommandResult {
         val pushResult = executor.execute(
             workingDir = repoDir,
-            args = listOf("push", "origin", branch),
+            args = listOf("push", "-u", "origin", branch),
         )
         if (!pushResult.isSuccess && (pushResult.stderr.contains("no upstream", ignoreCase = true) || pushResult.stderr.contains("set-upstream", ignoreCase = true))) {
             return executor.execute(
