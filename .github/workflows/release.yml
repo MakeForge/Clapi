@@ -888,12 +888,12 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
 
-          msstore settings --enableTelemetry false
           msstore reconfigure `
-            --tenantId $env:MSSTORE_TENANT_ID `
-            --sellerId $env:MSSTORE_SELLER_ID `
-            --clientId $env:MSSTORE_CLIENT_ID `
-            --clientSecret $env:MSSTORE_CLIENT_SECRET
+            --tenantId $env:MSSTORE_TENANT_ID.Trim() `
+            --sellerId $env:MSSTORE_SELLER_ID.Trim() `
+            --clientId $env:MSSTORE_CLIENT_ID.Trim() `
+            --clientSecret $env:MSSTORE_CLIENT_SECRET.Trim()
+          msstore settings --enableTelemetry false
 
       - name: Publish MSIX to Microsoft Store
         if: steps.check_secrets.outputs.configured == 'true'
@@ -910,4 +910,13 @@ jobs:
             throw "ERROR: Expected MSIX package not found at $msix"
           }
           Write-Host "Publishing $msix to Microsoft Store (Product ID: 9N7ZLTZR3Z0Z)..."
-          msstore publish $msix --appId 9N7ZLTZR3Z0Z --replacePackages --uploadTimeout 600
+          try {
+            msstore publish $msix --appId 9N7ZLTZR3Z0Z --replacePackages --uploadTimeout 600 --verbose
+          } catch {
+            Write-Host "::group::Microsoft Store API diagnostics (apps get / apps list)"
+            $PSNativeCommandUseErrorActionPreference = $false
+            msstore apps get 9N7ZLTZR3Z0Z --verbose
+            msstore apps list --verbose
+            Write-Host "::endgroup::"
+            throw
+          }
