@@ -367,7 +367,7 @@ nucleus.application {
         description    = "Clapi – API testing for every platform"
         copyright      = "Copyright 2026 MakeForge; portions originally Copyright ReqLab Contributors"
         vendor         = "MakeForge"
-        homepage       = "https://github.com/makeforge/Clapi"
+        homepage       = "https://github.com/MakeForge/Clapi-Desktop"
         licenseFile.set(rootProject.file("LICENSE"))
         appResourcesRootDir.set(layout.buildDirectory.dir("generated/distribution-legal/app-resources"))
         cleanupNativeLibs = true

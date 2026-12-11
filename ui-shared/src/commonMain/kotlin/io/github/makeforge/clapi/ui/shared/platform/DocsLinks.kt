@@ -3,11 +3,11 @@ package io.github.makeforge.clapi.ui.shared.platform
 /**
  * Centralized helper for building Clapi documentation URLs.
  *
- * - Production base URL: [PRODUCTION_BASE_URL] (`https://makeforge.github.io/Clapi`)
+ * - Production base URL: [PRODUCTION_BASE_URL] (`https://makeforge.github.io/Clapi-Desktop`)
  * - Local development (`jvmDev`) base URL: [LOCAL_DEV_BASE_URL] (`http://localhost:5173`)
  */
 object DocsLinks {
-    const val PRODUCTION_BASE_URL: String = "https://makeforge.github.io/Clapi"
+    const val PRODUCTION_BASE_URL: String = "https://makeforge.github.io/Clapi-Desktop"
     const val LOCAL_DEV_BASE_URL: String = "http://localhost:5173"
 
     /**

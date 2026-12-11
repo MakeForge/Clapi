@@ -159,12 +159,12 @@ fun HelpAboutDialog(
                         ) {
                             HelpLink(
                                 text = "LICENSE",
-                                url = "https://github.com/MakeForge/Clapi/blob/main/LICENSE",
+                                url = "https://github.com/MakeForge/Clapi-Desktop/blob/main/LICENSE",
                                 testTag = "help-about-license-link",
                             )
                             HelpLink(
                                 text = "NOTICE",
-                                url = "https://github.com/MakeForge/Clapi/blob/main/NOTICE",
+                                url = "https://github.com/MakeForge/Clapi-Desktop/blob/main/NOTICE",
                                 testTag = "help-about-notice-link",
                             )
                             HelpLink(

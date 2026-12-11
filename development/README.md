@@ -1,6 +1,6 @@
 # Clapi Feature Overview & Shortcuts (Development Notes)
 
-> For up-to-date user documentation, see the [Official Clapi Documentation](https://makeforge.github.io/Clapi).
+> For up-to-date user documentation, see the [Official Clapi Documentation](https://makeforge.github.io/Clapi-Desktop).
 > For build, run, and test instructions, see [DEVELOPMENT.md](../DEVELOPMENT.md).
 
 ## Sample Files to Get Started
@@ -10,7 +10,7 @@ You can import these sample fixtures from the repo:
 - Collection sample (OpenCollection v1.0.0): [qa-tests/fixtures/clapi-test-collection.json](../qa-tests/fixtures/clapi-test-collection.json)
 - Environment sample: [qa-tests/fixtures/clapi-test-environment.json](../qa-tests/fixtures/clapi-test-environment.json)
 
-The collection includes an **LLM (OpenAI-compatible)** folder, an **SSE** folder, and an **MCP (Model Context Protocol)** folder. Start the sample server, then send **LLM Chat Completions Stream (visible)** or an SSE item to watch events arrive, or open an MCP item and Connect. See the [MCP documentation](https://makeforge.github.io/Clapi/protocols/mcp/).
+The collection includes an **LLM (OpenAI-compatible)** folder, an **SSE** folder, and an **MCP (Model Context Protocol)** folder. Start the sample server, then send **LLM Chat Completions Stream (visible)** or an SSE item to watch events arrive, or open an MCP item and Connect. See the [MCP documentation](https://makeforge.github.io/Clapi-Desktop/protocols/mcp/).
 
 ## Features
 
@@ -46,7 +46,7 @@ Clapi brings [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) se
 - Configure roots, sampling responses, and elicitation behavior in the Client tab.
 - Save MCP connections in Clapi collections and carry them through Clapi collection import and export.
 
-[Read the MCP guide →](https://makeforge.github.io/Clapi/protocols/mcp/)
+[Read the MCP guide →](https://makeforge.github.io/Clapi-Desktop/protocols/mcp/)
 
 ### 🔐 External Secret Managers (KeePassXC & HashiCorp Vault)
 
@@ -75,7 +75,7 @@ A full-featured Compose-native code editor — no WebView, no Electron.
 - **Auto-format**: JSON pretty-print, XML/HTML indentation, JavaScript formatting (script editor + body editor)
 - Line numbers gutter, 2-space indent guides, matching-bracket highlight, word wrap, monospace font
 - Status strip (`Ln X, Col Y`), diagnostic gutter ticks, and full-content rendering for very long lines
-- Duplicate / move / comment / select line (see [Keyboard Shortcuts](https://makeforge.github.io/Clapi/settings/shortcuts))
+- Duplicate / move / comment / select line (see [Keyboard Shortcuts](https://makeforge.github.io/Clapi-Desktop/settings/shortcuts))
 - Virtualized rendering (no jank on responses over 10 MB)
 - Full clipboard support (copy, cut, paste, select all) in both edit and read-only modes
 
@@ -100,7 +100,7 @@ clapi.sendRequest({
 })
 ```
 
-See the full guide: [Scripting API Reference](https://makeforge.github.io/Clapi/automation/api-reference)
+See the full guide: [Scripting API Reference](https://makeforge.github.io/Clapi-Desktop/automation/api-reference)
 
 ### 🌱 Variables
 
@@ -144,7 +144,7 @@ Import **Postman Collection v2 / v2.1** and **Postman Environment** files direct
 - Disabled headers and variables are skipped on import
 - `pm.sendRequest` is **fully supported** — translated to `clapi.sendRequest()` automatically
 - `pm.execution.setNextRequest`, `pm.execution.skipRequest`, and `postman.setNextRequest` are translated to `clapi.execution.*`
-- See [Migrating to Clapi](https://makeforge.github.io/Clapi/quickstart/migrate-to-clapi) for the migration guide
+- See [Migrating to Clapi](https://makeforge.github.io/Clapi-Desktop/quickstart/migrate-to-clapi) for the migration guide
 
 ### ⌨️ Keyboard Shortcuts
 
@@ -158,7 +158,7 @@ Import **Postman Collection v2 / v2.1** and **Postman Environment** files direct
 | `⌘ + N` / `Ctrl + N` | New request tab |
 | `⌘ + ,` / `Ctrl + ,` | Open Settings |
 
-Full shortcut reference (including editor shortcuts): [Keyboard Shortcuts](https://makeforge.github.io/Clapi/settings/shortcuts)
+Full shortcut reference (including editor shortcuts): [Keyboard Shortcuts](https://makeforge.github.io/Clapi-Desktop/settings/shortcuts)
 
 ### ❓ In-App Help
 

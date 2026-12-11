@@ -80,7 +80,7 @@ class GlobalCrashHandlingUiTest {
         composeRule.onNodeWithTag("crash-dialog-report-button").performClick()
         composeRule.waitForIdle()
         assertNotNull(reportedUrl, "Report action should build and pass bug report URL")
-        assertTrue(reportedUrl!!.startsWith("https://github.com/MakeForge/Clapi/issues/new?"))
+        assertTrue(reportedUrl!!.startsWith("https://github.com/MakeForge/Clapi-Desktop/issues/new?"))
         assertTrue(reportedUrl!!.contains("template=bug_report.yml"))
         assertTrue(reportedUrl!!.contains("version=1.0.0-test"))
         assertTrue(reportedUrl!!.contains("operating-system=Linux+TestArch"))

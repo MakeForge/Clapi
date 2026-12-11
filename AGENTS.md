@@ -17,7 +17,7 @@ After implementing any feature, bug fix, security fix, or notable CI/test/build 
 2. **Entry style & subsection placement**:
    - Place user-facing features or enhancements under `### New Features`, and bug/UI/security/CI fixes under `### Fixes`.
    - Write **one short, plain-language sentence per bullet (≤ 25 words)** describing the user-facing outcome, followed by a clickable GitHub issue link when one exists:
-     - Example: `- **HTTP Mock Route Matching**: Added request body, query, and header predicates for conditional mock responses ([#42](https://github.com/MakeForge/Clapi/issues/42)).`
+     - Example: `- **HTTP Mock Route Matching**: Added request body, query, and header predicates for conditional mock responses ([#42](https://github.com/MakeForge/Clapi-Desktop/issues/42)).`
    - Keep bullets high-level: omit internal class names, file paths, Gradle tasks, and exhaustive sub-feature lists.
 3. **Released vs. unreleased version check**:
    - Inspect the topmost `## [X.Y.Z] - ...` section in `CHANGELOG.md` and check Git tags (`git tag --list 'v*'`).

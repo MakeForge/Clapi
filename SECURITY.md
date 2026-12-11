@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-Security updates are provided for the latest released version of Clapi. Please ensure you are running the most recent release from [GitHub Releases](https://github.com/MakeForge/Clapi/releases/latest) before reporting an issue.
+Security updates are provided for the latest released version of Clapi. Please ensure you are running the most recent release from [GitHub Releases](https://github.com/MakeForge/Clapi-Desktop/releases/latest) before reporting an issue.
 
 | Version | Supported          |
 | ------- | ------------------ |
@@ -15,7 +15,7 @@ Security updates are provided for the latest released version of Clapi. Please e
 
 Instead, please use GitHub's **Private Vulnerability Reporting** feature:
 
-👉 **[Report a vulnerability privately](https://github.com/MakeForge/Clapi/security/advisories/new)**
+👉 **[Report a vulnerability privately](https://github.com/MakeForge/Clapi-Desktop/security/advisories/new)**
 
 (You can also reach this from the repository's **Security** tab → **Advisories** → **Report a vulnerability**.)
 
@@ -32,19 +32,19 @@ To help us triage and resolve the issue quickly, please include as much of the f
 
 1. **Acknowledgment**: We aim to acknowledge receipt of your report within **3–5 business days**.
 2. **Assessment & Triage**: We will investigate, confirm the impact, and communicate with you directly through the private GitHub Security Advisory thread.
-3. **Fix & Coordinated Disclosure**: Once a fix is prepared and verified, we will publish a new release and disclose the vulnerability via [GitHub Security Advisories](https://github.com/MakeForge/Clapi/security/advisories), crediting the reporter unless anonymity is requested.
+3. **Fix & Coordinated Disclosure**: Once a fix is prepared and verified, we will publish a new release and disclose the vulnerability via [GitHub Security Advisories](https://github.com/MakeForge/Clapi-Desktop/security/advisories), crediting the reporter unless anonymity is requested.
 
 ## Security Practices & Transparency
 
 Clapi uses the following automated security controls and supply-chain transparency measures:
 
-- **GitHub Security Advisories & Private Vulnerability Reporting**: Coordinated vulnerability intake and public advisory publication via [GitHub Security Advisories](https://github.com/MakeForge/Clapi/security/advisories).
+- **GitHub Security Advisories & Private Vulnerability Reporting**: Coordinated vulnerability intake and public advisory publication via [GitHub Security Advisories](https://github.com/MakeForge/Clapi-Desktop/security/advisories).
 - **Dependabot**: Automated weekly dependency and GitHub Actions security/version updates configured in [`.github/dependabot.yml`](.github/dependabot.yml).
 - **Code Scanning**: Automated static analysis and SARIF vulnerability reporting enabled in the repository's **Security → Code scanning** tab.
 - **SBOM & OSV-Scanner**: Automated CycloneDX Software Bill of Materials (SBOM) generation and [OSV-Scanner](https://github.com/google/osv-scanner) vulnerability scanning run on pushes to `main`, pull requests, release tags, and a weekly schedule via [`.github/workflows/security-sbom.yml`](.github/workflows/security-sbom.yml). SBOM and OSV-Scanner results are attached to releases for independent verification.
 
 ## Security Guidance for Users
 
-- **Download only from official releases**: Obtain installers and binaries exclusively from [MakeForge/Clapi GitHub Releases](https://github.com/MakeForge/Clapi/releases).
+- **Download only from official releases**: Obtain installers and binaries exclusively from [MakeForge/Clapi-Desktop GitHub Releases](https://github.com/MakeForge/Clapi-Desktop/releases).
 - **Review untrusted collections and scripts**: Clapi supports JavaScript pre/post-request scripting, dynamic variables, and external integrations. Review imported collections and scripts from untrusted sources before running them.
 - **Protect secrets in Git-synced collections**: Use Clapi's secret manager integrations or local secret environment variables rather than storing plaintext credentials in Git-tracked collection files.

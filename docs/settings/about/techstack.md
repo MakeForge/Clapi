@@ -16,7 +16,7 @@ Clapi is built on **Kotlin**, **Jetpack Compose** (Compose Multiplatform), and t
 In the spirit of open-source transparency, this page indexes the primary runtime libraries used by Clapi, with direct links to their official GitHub source repositories and licenses.
 
 For exact library coordinates, pinned versions, and build plugins, refer to the Gradle version catalog on the `main` branch:
-👉 [**`gradle/libs.versions.toml`**](https://github.com/MakeForge/Clapi/blob/main/gradle/libs.versions.toml)
+👉 [**`gradle/libs.versions.toml`**](https://github.com/MakeForge/Clapi-Desktop/blob/main/gradle/libs.versions.toml)
 
 ## Runtime Libraries Catalog
 
@@ -51,5 +51,5 @@ For exact library coordinates, pinned versions, and build plugins, refer to the 
 
 ::: tip Version Catalog
 To view the authoritative and pinned coordinates, dependencies, and version definitions used by Clapi, see the version catalog on GitHub:
-[`gradle/libs.versions.toml`](https://github.com/MakeForge/Clapi/blob/main/gradle/libs.versions.toml).
+[`gradle/libs.versions.toml`](https://github.com/MakeForge/Clapi-Desktop/blob/main/gradle/libs.versions.toml).
 :::

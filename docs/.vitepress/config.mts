@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitepress';
 
-const base = process.env.GITHUB_PAGES ? '/Clapi/' : '/';
+const base = process.env.GITHUB_PAGES ? '/Clapi-Desktop/' : '/';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const gradlePropsPath = path.resolve(__dirname, '../../gradle.properties');
 const appVersionMatch = fs.existsSync(gradlePropsPath)
@@ -338,7 +338,7 @@ export default defineConfig({
     },
 
     socialLinks: [
-      { icon: 'github', link: 'https://github.com/makeforge/clapi' }
+      { icon: 'github', link: 'https://github.com/MakeForge/Clapi-Desktop' }
     ],
 
     footer: {

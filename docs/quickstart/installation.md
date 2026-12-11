@@ -101,4 +101,4 @@ Clapi ships as a self-contained desktop application with its own bundled runtime
 | **Linux (Fedora / RHEL / openSUSE)** | `x86_64` | RPM Package (`.rpm`) | `Clapi-<version>-linux-x86_64.rpm` |
 | **Linux (Standalone JAR)** | `x86_64` | Runnable Fat JAR (`.jar`) | `Clapi-<version>-linux-x86_64.jar` |
 
-All GitHub release artifacts are published on [GitHub Releases](https://github.com/MakeForge/Clapi/releases/latest). The commands above automatically resolve to the latest published version.
+All GitHub release artifacts are published on [GitHub Releases](https://github.com/MakeForge/Clapi-Desktop/releases/latest). The commands above automatically resolve to the latest published version.

@@ -19,8 +19,8 @@ export interface ReleaseAssets {
   linuxJar: ReleaseAssetInfo;
 }
 
-const RELEASES_PAGE_URL = 'https://github.com/MakeForge/Clapi/releases/latest';
-const RELEASES_API_URL = 'https://api.github.com/repos/MakeForge/Clapi/releases/latest';
+const RELEASES_PAGE_URL = 'https://github.com/MakeForge/Clapi-Desktop/releases/latest';
+const RELEASES_API_URL = 'https://api.github.com/repos/MakeForge/Clapi-Desktop/releases/latest';
 const CACHE_KEY = 'clapi_latest_release_v2';
 const CACHE_TTL_MS = 15 * 60 * 1000;
 
@@ -29,7 +29,7 @@ const BUILD_VERSION = typeof __CLAPI_APP_VERSION__ === 'string' && __CLAPI_APP_V
 function makeDefaultRelease(version: string): ReleaseAssets {
   const tag = version.startsWith('v') ? version : `v${version}`;
   const cleanVer = version.replace(/^v/, '');
-  const base = `https://github.com/MakeForge/Clapi/releases/download/${tag}`;
+  const base = `https://github.com/MakeForge/Clapi-Desktop/releases/download/${tag}`;
   return {
     tagName: tag,
     version: cleanVer,

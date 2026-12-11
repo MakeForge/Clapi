@@ -28,11 +28,11 @@ class CrashReportDialogTest {
             operatingSystem = "TestOS 42",
             title = "Crash: Test crash message",
             whatHappened = "Something went wrong during testing",
-            repository = "MakeForge/Clapi",
+            repository = "MakeForge/Clapi-Desktop",
             maxUrlLength = 5000,
         )
 
-        assertTrue(url.startsWith("https://github.com/MakeForge/Clapi/issues/new?"))
+        assertTrue(url.startsWith("https://github.com/MakeForge/Clapi-Desktop/issues/new?"))
         assertTrue(url.contains("labels=bug"))
         assertTrue(url.contains("template=bug_report.yml"))
         assertTrue(url.contains("&version=1.2.3"))

@@ -85,7 +85,7 @@ fun buildGitHubIssueUrl(
     operatingSystem: String = getOperatingSystemString(),
     title: String? = null,
     whatHappened: String? = null,
-    repository: String = "MakeForge/Clapi",
+    repository: String = "MakeForge/Clapi-Desktop",
     maxUrlLength: Int = 2000,
     truncateLogsToFit: Boolean = true,
 ): String {

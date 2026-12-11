@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://makeforge.github.io/Clapi/schemas/clapi-mock-v1.0.0.json",
+  "$id": "https://makeforge.github.io/Clapi-Desktop/schemas/clapi-mock-v1.0.0.json",
   "title": "Clapi Mock Server Definition v1.0.0",
   "description": "Portable, Git-syncable definition for a Clapi local HTTP, GraphQL, or gRPC mock server.",
   "type": "object",

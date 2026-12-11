@@ -183,7 +183,7 @@ class DynamicVariableEditorDialogTest {
         try {
             System.setProperty("clapi.dev", "false")
             assertEquals(
-                "https://makeforge.github.io/Clapi/organization/environments/dynamic-variables",
+                "https://makeforge.github.io/Clapi-Desktop/organization/environments/dynamic-variables",
                 DocsLinks.dynamicVariables,
             )
 
@@ -208,7 +208,7 @@ class DynamicVariableEditorDialogTest {
                 .performClick()
 
             assertEquals(
-                listOf("https://makeforge.github.io/Clapi/organization/environments/dynamic-variables"),
+                listOf("https://makeforge.github.io/Clapi-Desktop/organization/environments/dynamic-variables"),
                 openedUrls,
             )
 

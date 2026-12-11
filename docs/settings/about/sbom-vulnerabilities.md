@@ -53,4 +53,4 @@ Clapi's CI/CD pipeline runs `.github/workflows/security-sbom.yml` on every pull 
 
 ### Vulnerability Gates
 - If any known high-severity Common Vulnerabilities and Exposures (CVE) are detected, the build gate fails, preventing unvetted code from being published.
-- All release tags attach the generated `bom.json` directly to the [GitHub Release](https://github.com/makeforge/clapi/releases).
+- All release tags attach the generated `bom.json` directly to the [GitHub Release](https://github.com/MakeForge/Clapi-Desktop/releases).
