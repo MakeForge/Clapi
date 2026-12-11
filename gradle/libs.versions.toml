@@ -2,7 +2,7 @@
 [versions]
 kotlin = "2.4.10"
 compose = "1.13.0"
-ktor = "3.6.1"
+ktor = "3.6.2"
 coroutines = "1.10.2"
 serialization = "1.8.1"
 datetime = "0.6.2"
