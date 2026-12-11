@@ -4,7 +4,8 @@ package io.github.makeforge.clapi.core.network
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import kotlinx.datetime.Clock
+import kotlin.time.Clock
+import kotlin.time.Instant
 
 class VariableResolverTest {
 
@@ -67,8 +68,8 @@ class VariableResolverTest {
         assertTrue(beforeIso.contains("T"))
         assertTrue(beforeIso.endsWith("Z"))
 
-        val afterInstant = kotlinx.datetime.Instant.parse(afterIso)
-        val beforeInstant = kotlinx.datetime.Instant.parse(beforeIso)
+        val afterInstant = Instant.parse(afterIso)
+        val beforeInstant = Instant.parse(beforeIso)
         assertTrue(afterInstant.toEpochMilliseconds() > beforeInstant.toEpochMilliseconds())
     }
 

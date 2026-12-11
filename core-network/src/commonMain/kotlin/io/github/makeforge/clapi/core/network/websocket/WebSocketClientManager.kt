@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import kotlin.random.Random
+import kotlin.time.Clock
 
 data class WebSocketConnectConfig(
     val url: String,
@@ -126,7 +127,7 @@ class KtorWebSocketClientManager(
                             tabSession.messageFlow.emit(
                                 WebSocketLogMessage(
                                     id = generateId(),
-                                    timestamp = kotlinx.datetime.Clock.System.now().toEpochMilliseconds(),
+                                    timestamp = Clock.System.now().toEpochMilliseconds(),
                                     direction = MessageDirection.SENT,
                                     format = format.value,
                                     payload = payload,
@@ -145,7 +146,7 @@ class KtorWebSocketClientManager(
                                     tabSession.messageFlow.emit(
                                         WebSocketLogMessage(
                                             id = generateId(),
-                                            timestamp = kotlinx.datetime.Clock.System.now().toEpochMilliseconds(),
+                                            timestamp = Clock.System.now().toEpochMilliseconds(),
                                             direction = MessageDirection.RECEIVED,
                                             format = "text",
                                             payload = text,
@@ -159,7 +160,7 @@ class KtorWebSocketClientManager(
                                     tabSession.messageFlow.emit(
                                         WebSocketLogMessage(
                                             id = generateId(),
-                                            timestamp = kotlinx.datetime.Clock.System.now().toEpochMilliseconds(),
+                                            timestamp = Clock.System.now().toEpochMilliseconds(),
                                             direction = MessageDirection.RECEIVED,
                                             format = "binary",
                                             payload = text,
@@ -173,7 +174,7 @@ class KtorWebSocketClientManager(
                                     tabSession.messageFlow.emit(
                                         WebSocketLogMessage(
                                             id = generateId(),
-                                            timestamp = kotlinx.datetime.Clock.System.now().toEpochMilliseconds(),
+                                            timestamp = Clock.System.now().toEpochMilliseconds(),
                                             direction = MessageDirection.RECEIVED,
                                             format = "text",
                                             payload = "Connection closed: $reasonText (${reason?.code ?: 1000})",
@@ -199,7 +200,7 @@ class KtorWebSocketClientManager(
                 tabSession.messageFlow.emit(
                     WebSocketLogMessage(
                         id = generateId(),
-                        timestamp = kotlinx.datetime.Clock.System.now().toEpochMilliseconds(),
+                        timestamp = Clock.System.now().toEpochMilliseconds(),
                         direction = MessageDirection.RECEIVED,
                         format = "text",
                         payload = "Error: ${e.message ?: "Connection failed"}",

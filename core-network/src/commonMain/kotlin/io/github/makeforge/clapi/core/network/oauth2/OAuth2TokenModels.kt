@@ -1,6 +1,6 @@
 package io.github.makeforge.clapi.core.network.oauth2
 
-import kotlinx.datetime.Clock
+import kotlin.time.Clock
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json

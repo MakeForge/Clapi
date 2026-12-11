@@ -4,8 +4,8 @@ import io.github.makeforge.clapi.core.model.opencollection.DynamicVariableParame
 import kotlin.random.Random
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
-import kotlinx.datetime.Clock
-import kotlinx.datetime.Instant
+import kotlin.time.Clock
+import kotlin.time.Instant
 
 /**
  * Represents a dynamic variable handler for [VariableResolver].

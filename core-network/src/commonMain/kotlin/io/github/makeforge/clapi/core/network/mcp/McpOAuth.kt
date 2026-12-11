@@ -21,7 +21,7 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.Parameters
 import io.ktor.http.contentType
-import kotlinx.datetime.Clock
+import kotlin.time.Clock
 
 class McpOAuthClient(
     private val httpClient: HttpClient,

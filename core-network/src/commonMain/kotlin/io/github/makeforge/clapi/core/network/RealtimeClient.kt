@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.random.Random
+import kotlin.time.Clock
 
 /**
  * Connection state for realtime protocols.
@@ -76,7 +77,7 @@ class RealtimeClient(
                                     id = generateId(),
                                     direction = MessageDirection.SENT,
                                     content = message,
-                                    timestamp = kotlinx.datetime.Clock.System.now().toEpochMilliseconds(),
+                                    timestamp = Clock.System.now().toEpochMilliseconds(),
                                     protocol = RealtimeProtocol.WEBSOCKET,
                                 )
                             )
@@ -92,7 +93,7 @@ class RealtimeClient(
                                         id = generateId(),
                                         direction = MessageDirection.RECEIVED,
                                         content = frame.readText(),
-                                        timestamp = kotlinx.datetime.Clock.System.now().toEpochMilliseconds(),
+                                        timestamp = Clock.System.now().toEpochMilliseconds(),
                                         protocol = RealtimeProtocol.WEBSOCKET,
                                     )
                                 )
@@ -113,7 +114,7 @@ class RealtimeClient(
                         id = generateId(),
                         direction = MessageDirection.RECEIVED,
                         content = "Connection error: ${e.message}",
-                        timestamp = kotlinx.datetime.Clock.System.now().toEpochMilliseconds(),
+                        timestamp = Clock.System.now().toEpochMilliseconds(),
                         protocol = RealtimeProtocol.WEBSOCKET,
                         eventType = "error",
                     )
@@ -164,7 +165,7 @@ class RealtimeClient(
                                     id = generateId(),
                                     direction = MessageDirection.RECEIVED,
                                     content = data.toString(),
-                                    timestamp = kotlinx.datetime.Clock.System.now().toEpochMilliseconds(),
+                                    timestamp = Clock.System.now().toEpochMilliseconds(),
                                     protocol = RealtimeProtocol.SSE,
                                     eventType = eventType.ifEmpty { "message" },
                                 )
@@ -185,7 +186,7 @@ class RealtimeClient(
                         id = generateId(),
                         direction = MessageDirection.RECEIVED,
                         content = "SSE connection error: ${e.message}",
-                        timestamp = kotlinx.datetime.Clock.System.now().toEpochMilliseconds(),
+                        timestamp = Clock.System.now().toEpochMilliseconds(),
                         protocol = RealtimeProtocol.SSE,
                         eventType = "error",
                     )
